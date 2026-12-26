@@ -5,29 +5,6 @@ div{position:fixed;left:12px;right:12px;bottom:14px;display:flex;gap:10px}button
 <p id="msg">Loading interior…</p>
 <div><button id="bDrive">Driver seat</button><button id="bCabin">Whole cabin</button><button id="bTheme">Ambience</button></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script type="module">
-// The cluster and wheel are built from the code in cluster.html and wheel.html, so edits there show up here.
-const get=async f=>{const r=await fetch(f,{cache:'no-cache'});if(!r.ok)throw Error(f+' '+r.status);return r.text()};
-function cut(s,a,b){const i=s.indexOf(a),j=s.indexOf(b);if(i<0||j<0)throw Error('missing: '+a);return s.slice(i,j)}
-try{
-const[c,w]=await Promise.all([get('cluster.html'),get('wheel.html')]);
-const code=`
-import * as T from 'three';
-import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
-import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
-import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
-import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
-const PI=Math.PI,$=id=>document.getElementById(id),rnd=Math.random;
-function buildCluster(scene){${cut(c,'function tex(','const themes=')}
-return{speedo,tacho,ambient,mapT,m,tex,grain,walnut,leather,wood,gold,piano,thread}}
-function buildWheel(){const tone=()=>{};${cut(w,'/* textures and materials */','/* sound and tapping */')}
-root=new T.Group();taps=[];luxury();return root}
-`+MAIN;
-await import(URL.createObjectURL(new Blob([code.replace('__END__','')],{type:'text/javascript'})));
-}catch(e){console.error(e);document.getElementById('msg').textContent='Could not load: '+e.message}
-</script>
 <script type="text/plain" id="main">
 const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=.9;document.body.prepend(ren.domElement);
 const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.04).texture;
@@ -83,7 +60,7 @@ for(const x of[-.79,-.13,.13,.79]){const y=.787,z=-.245;cyl(.062,.035,piano,x,y,
 for(const d of[-.027,-.009,.009,.027])box(2*Math.sqrt(.045**2-d*d),.004,.012,.0015,gold,x,y+d,z+.008).rotation.x=.3;
 cyl(.0075,.05,gold,x,.702,z+.012).rotation.x=PI/2;ring(.011,.0045,gold,x,.702,z+.038)}
 
-// centre screen and clock
+// centre screen
 K.m.fillStyle='#0c0908';K.m.fillRect(0,0,640,700);K.m.strokeStyle='#4a3a28';K.m.lineWidth=4;for(let i=0;i<14;i++){K.m.beginPath();K.m.moveTo(0,i*60);K.m.bezierCurveTo(200,i*60-70,420,i*60+40,640,i*60-50);K.m.stroke()}
 K.m.strokeStyle='#d9b77a';K.m.lineWidth=14;K.m.beginPath();K.m.moveTo(320,700);K.m.bezierCurveTo(320,430,340,300,450,0);K.m.stroke();K.m.fillStyle='#f6ead0';K.m.font='italic 44px Georgia';K.m.textAlign='center';K.m.fillText('Motion Drive',320,660);K.mapT.needsUpdate=true;
 box(.3,.21,.03,.012,gold,0,.99,-.265);box(.285,.195,.01,.004,piano,0,.99,-.248);
@@ -125,4 +102,27 @@ onresize=size;size();
 const pos=new T.Vector3(...view.slice(0,3)),to=new T.Vector3();
 K.speedo(0,'0','km/h');K.tacho(.1,'N','gear');$('msg').textContent='Drag to look around';
 ren.setAnimationLoop(()=>{pos.lerp(to.set(view[0],view[1],view[2]),.08);cam.position.copy(pos);cam.rotation.set(pitch,yaw,0);comp.render()});
+</script>
+<script type="module">
+// The cluster and wheel are built from the code in cluster.html and wheel.html, so edits there show up here.
+const get=async f=>{const r=await fetch(f,{cache:'no-cache'});if(!r.ok)throw Error(f+' '+r.status);return r.text()};
+function cut(s,a,b){const i=s.indexOf(a),j=s.indexOf(b);if(i<0||j<0)throw Error('missing: '+a);return s.slice(i,j)}
+try{
+const[c,w]=await Promise.all([get('cluster.html'),get('wheel.html')]);
+const code=`
+import * as T from 'three';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+const PI=Math.PI,$=id=>document.getElementById(id),rnd=Math.random;
+function buildCluster(scene){${cut(c,'function tex(','const themes=')}
+return{speedo,tacho,ambient,mapT,m,tex,grain,walnut,leather,wood,gold,piano,thread}}
+function buildWheel(){const tone=()=>{};${cut(w,'/* textures and materials */','/* sound and tapping */')}
+root=new T.Group();taps=[];luxury();return root}
+`+document.getElementById('main').textContent;
+await import(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+}catch(e){console.error(e);document.getElementById('msg').textContent='Could not load: '+e.message}
 </script></body></html>
