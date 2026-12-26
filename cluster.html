@@ -1,0 +1,69 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Drive cluster</title>
+<style>html,body{margin:0;height:100%;background:#000;color:#cdd;font:14px system-ui;overflow:hidden;-webkit-user-select:none;user-select:none}
+body{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px}canvas{width:min(100vw,230vh);aspect-ratio:12/5;touch-action:none}
+div{display:flex;gap:10px}button{padding:14px 20px;border-radius:12px;border:1px solid #456;background:#141a22;color:#dee;touch-action:none}button:active{background:#cfe3ff;color:#000}</style></head><body>
+<canvas width="1200" height="500"></canvas>
+<div><button id="brake">Brake</button><button id="view">View</button><button id="theme">Theme</button><button id="gas">Gas</button></div>
+<small>Hold Gas to drive. Turn your phone sideways for a bigger view.</small>
+<script>
+const cv=document.querySelector('canvas'),c=cv.getContext('2d'),$=id=>document.getElementById(id),PI=Math.PI;
+const themes=[{name:'Sport',a:'#ffb020',b:'#ff4a1c'},{name:'Classic',a:'#8fdcff',b:'#2f7cff'},{name:'Night',a:'#ff5a5a',b:'#a00d2a'}];
+let th=0,view=0,v=0,gas=false,brake=false,trip=0,fuel=.72,last=performance.now(),start=last,gx=0;
+const hold=(id,f)=>{const e=$(id);e.onpointerdown=()=>f(true);e.onpointerup=e.onpointerleave=e.onpointercancel=()=>f(false)};
+hold('gas',x=>gas=x);hold('brake',x=>brake=x);
+const nextView=()=>{view=(view+1)%3;navigator.vibrate?.(12)};
+$('view').onclick=nextView;cv.onclick=nextView;
+$('theme').onclick=()=>{th=(th+1)%themes.length;navigator.vibrate?.(12)};
+
+function text(s,x,y,size,col='#eef4fa',w=300,align='center'){c.font=`${w} ${size}px system-ui`;c.fillStyle=col;c.textAlign=align;c.textBaseline='middle';c.fillText(s,x,y)}
+function arc(x,y,r,a,b,col,w,glow=0){c.save();c.beginPath();c.arc(x,y,r,a,b);c.strokeStyle=col;c.lineWidth=w;c.shadowColor=col;c.shadowBlur=glow;c.stroke();c.restore()}
+function line(pts,col,w,glow=0){c.save();c.beginPath();pts.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.strokeStyle=col;c.lineWidth=w;c.shadowColor=col;c.shadowBlur=glow;c.stroke();c.restore()}
+function radial(x,y,r,stops){const g=c.createRadialGradient(x,y,0,x,y,r);stops.forEach(s=>g.addColorStop(...s));return g}
+function disc(x,y,r,fill){c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=fill;c.fill()}
+
+function dial(x,y,frac,max,step,value,unit,red){const t=themes[th],r=185,a0=.75*PI,sw=1.5*PI,a=a0+sw*Math.min(1,Math.max(0,frac));
+// metal bezel
+const m=c.createLinearGradient(x-r,y-r,x+r,y+r);[[0,'#e9eef3'],[.25,'#353c45'],[.5,'#aab3bc'],[.75,'#20252c'],[1,'#8b949e']].forEach(s=>m.addColorStop(...s));
+disc(x,y,r+14,m);disc(x,y,r+7,'#000');disc(x,y,r,radial(x,y,r,[[0,'#1b222c'],[.6,'#0b0f15'],[1,'#05070a']]));
+// swept light behind the needle
+c.save();c.beginPath();c.arc(x,y,r-22,a0,a);c.arc(x,y,r-90,a,a0,true);c.fillStyle=radial(x,y,r,[[.5,'transparent'],[.9,t.b+'66']]);c.fill();c.restore();
+arc(x,y,r-14,a0,a,t.a,7,22);if(red)arc(x,y,r-4,a0+sw*red,a0+sw,'#ff2d20',6,10);
+const n=max/step;for(let i=0;i<=n*5;i++){const q=a0+sw*i/(n*5),major=i%5===0,len=major?24:11,cs=Math.cos(q),sn=Math.sin(q),lit=q<=a;
+line([[x+cs*(r-22),y+sn*(r-22)],[x+cs*(r-22-len),y+sn*(r-22-len)]],lit?'#fff':'#5d6b7a',major?4:2);
+if(major)text(i/5*step,x+cs*(r-68),y+sn*(r-68),22,lit?'#fff':'#7b8896',500)}
+const cs=Math.cos(a),sn=Math.sin(a);line([[x+cs*78,y+sn*78],[x+cs*(r-18),y+sn*(r-18)]],'#ff3b2f',6,18);
+disc(x,y,76,radial(x,y,76,[[0,'#202833'],[1,'#07090d']]));arc(x,y,76,0,7,'#59636f',2);
+text(value,x,y-6,62,'#fff',200);text(unit,x,y+40,18,'#8a9aab')}
+
+function centre(rpm,gear){const t=themes[th],x=600;
+c.save();c.beginPath();c.roundRect(420,75,360,330,24);c.clip();c.fillStyle='#060a10';c.fillRect(420,75,360,330);
+if(view===0){ // moving map
+for(let i=0;i<9;i++){const y=75+((i*46+trip*40000)%414);line([[420,y],[780,y-30]],'#16273a',3)}
+for(let i=0;i<6;i++)line([[440+i*68,75],[410+i*76,405]],'#16273a',3);
+c.beginPath();c.moveTo(600,405);c.bezierCurveTo(600,280,600+gx*60,220,600+gx*130,75);c.strokeStyle=t.a;c.lineWidth=12;c.shadowColor=t.a;c.shadowBlur=18;c.stroke();c.shadowBlur=0;
+c.beginPath();c.moveTo(600,285);c.lineTo(622,335);c.lineTo(600,322);c.lineTo(578,335);c.fillStyle='#fff';c.fill();
+text('2.4 km · Lagoon Road',x,100,20,'#cfe')}
+else if(view===1){text('Trip',x,120,24,'#8a9aab');
+[['Distance',trip.toFixed(2)+' km'],['Time',Math.floor((performance.now()-start)/60000)+' min'],['Range',Math.round(fuel*620)+' km'],['Odometer',Math.round(12480+trip)+' km']].forEach((r,i)=>{const y=175+i*55;text(r[0],450,y,22,'#8a9aab',300,'left');text(r[1],750,y,28,'#fff',400,'right');line([[450,y+27],[750,y+27]],'#1c2a3a',1)})}
+else{text('G-force',x,110,24,'#8a9aab');for(const r of[45,85,125])arc(x,255,r,0,7,'#24384c',2);line([[475,255],[725,255]],'#24384c',2);line([[600,130],[600,380]],'#24384c',2);
+disc(x+gx*60,255+(brake&&v>1?-70:gas?55:0),16,t.a)}
+c.restore();c.beginPath();c.roundRect(420,75,360,330,24);c.strokeStyle='#2c3a4a';c.lineWidth=2;c.stroke()}
+
+function frame(now){requestAnimationFrame(frame);const dt=Math.min((now-last)/1000,.05);last=now;
+v=Math.max(0,Math.min(260,v+((gas?38*(1-v/300):0)-(brake?70:0)-(gas?0:6))*dt));trip+=v*dt/3600;fuel=Math.max(0,fuel-v*dt*.000002);gx=Math.sin(now/1700)*Math.min(1,v/60);
+const gear=v<1?0:Math.min(7,1+Math.floor(v/38)),rpm=v<1?850+Math.sin(now/90)*25:2200+((v%38)/38)*4200+gear*120;
+// start-up needle sweep
+const s=(now-start)/1600,sweep=s<1?Math.sin(s*PI):0,t=themes[th];
+c.fillStyle='#000';c.fillRect(0,0,1200,500);
+c.beginPath();c.roundRect(8,8,1184,484,110);const g=c.createLinearGradient(0,0,0,500);g.addColorStop(0,'#141a22');g.addColorStop(1,'#030406');c.fillStyle=g;c.fill();c.strokeStyle='#39424e';c.lineWidth=3;c.stroke();
+dial(225,250,s<1?sweep:v/260,260,20*1,Math.round(v),'km/h');
+dial(975,250,s<1?sweep:rpm/8000,8,1,gear||'N',t.name,.8);
+centre(rpm,gear);
+text(new Date().toTimeString().slice(0,5),600,48,28);text('24°C',450,48,20,'#8a9aab');text('D'+(gear||''),750,48,22,t.a,600);
+// fuel bar
+for(let i=0;i<12;i++){c.fillStyle=i/12<fuel?t.a:'#222c38';c.fillRect(478+i*21,432,16,10)}text('Fuel',600,465,16,'#8a9aab');
+// glass reflection
+const gl=c.createLinearGradient(200,0,500,500);gl.addColorStop(0,'#ffffff12');gl.addColorStop(.45,'#ffffff05');gl.addColorStop(.46,'transparent');c.fillStyle=gl;c.beginPath();c.roundRect(8,8,1184,484,110);c.fill()}
+requestAnimationFrame(frame);
+</script></body></html>
