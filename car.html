@@ -20,7 +20,9 @@ const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(
 
 // cabin, mirrors and AR head-up display
 const cabin=await new AF('T','scene','RoundedBoxGeometry','Reflector',
-cut(inside,'const PI=','const ren=')+cut(inside,'function tex(','const cam=')+';return{CX,eye,drawAR}')(T,scene,RoundedBoxGeometry,Reflector);
+cut(inside,'const PI=','const ren=')+cut(inside,'function tex(','const cam=')+';return{CX,eye,drawAR,hud}')(T,scene,RoundedBoxGeometry,Reflector);
+// sit the AR display lower and smaller, to leave more of the view ahead clear
+cabin.hud.position.y=.16;cabin.hud.scale.setScalar(.85);
 
 // dashboard, its screens and the TV
 const car=new T.Group();scene.add(car);
