@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Drive EV cockpit</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(#2c323b,#07080a);font:14px system-ui;color:#e8eef5}canvas{display:block;touch-action:none}
+div{position:fixed;left:14px;right:14px;bottom:14px;display:flex;gap:10px;align-items:center}input{flex:1}p{position:fixed;bottom:44px;width:100%;text-align:center}</style></head><body>
+<p id="msg">Loading cockpit…</p><div>Turn<input id="turn" type="range" min="-2" max="2" step=".01" value="0"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+// Built from ev-wheel.html and ev-hud.html, so edits there show up here.
+const get=async f=>{const r=await fetch(f,{cache:'no-cache'});if(!r.ok)throw Error(f+' '+r.status);return r.text()};
+function cut(s,a,b){const i=s.indexOf(a),j=s.indexOf(b);if(i<0||j<0)throw Error('missing: '+a);return s.slice(i,j)}
+try{
+const[w,h]=await Promise.all([get('ev-wheel.html'),get('ev-hud.html')]);
+const code=`
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+const PI=Math.PI,$=id=>document.getElementById(id),rnd=Math.random,V=(x,y,z=0)=>new T.Vector3(x,y,z);
+function buildWheel(scene){${cut(w,'function canvas(w,h){','let ac;function click')}
+return{root,taps,show}}
+function buildDisplay(scene){${cut(h,"const sc=document.createElement('canvas')",'const ray=new T.Raycaster()')}
+return{root,panel,roller,S,paint,hits:()=>hits}}
+
+const ren=new T.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.toneMapping=T.ACESFilmicToneMapping;ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.prepend(ren.domElement);
+const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.02).texture;
+const cam=new T.PerspectiveCamera(30,1,.01,30),orbit=new OrbitControls(cam,ren.domElement);orbit.enablePan=false;orbit.enableDamping=true;orbit.minAzimuthAngle=-1;orbit.maxAzimuthAngle=1;orbit.target.set(.21,.08,-.1);
+const key=new T.DirectionalLight(0xfff2e6,2);key.position.set(-.6,.9,1);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-.8,right:.8,top:.8,bottom:-.8,near:.1,far:3});key.shadow.bias=-.0002;key.shadow.normalBias=.002;
+const blue=new T.DirectionalLight(0x8fc4ff,1.2);blue.position.set(1,.3,-.6);scene.add(key,blue);
+
+const wheel=buildWheel(scene),disp=buildDisplay(scene),S=disp.S;
+disp.root.scale.setScalar(.7);disp.root.position.set(.27,.23,-.25);
+
+// wheel controls drive the display
+function control(name){if(name==='Media'){if(S.tab===1)S.play=!S.play;S.tab=1}if(name==='Camera')S.tab=0;if(name==='Phone')S.tab=3;if(name==='Autopilot')S.park=!S.park;if(name==='Volume')S.vol=(S.vol+1)%11}
+const ray=new T.Raycaster();let down;const el=ren.domElement;el.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+el.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>8)return;ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);
+const first=ray.intersectObjects([wheel.root,disp.root],true)[0];if(!first)return;
+let o=first.object;while(o&&!o.userData.name&&o!==wheel.root)o=o.parent;
+if(o&&o.userData.name){const u=o.userData;u.press=1;if(u.roll)u.spin+=PI/5;control(u.name);$('msg').textContent=u.name;wheel.show(u.name.split(' ')[0],'selected');navigator.vibrate?.(12);return}
+if(ray.intersectObject(disp.roller,true).length){S.vol=(S.vol+1)%11;disp.roller.rotation.x+=PI/6;return}
+const p=ray.intersectObject(disp.panel)[0];if(!p)return;const x=p.uv.x*2048,y=(1-p.uv.y)*800,b=disp.hits().find(([a,b,w,d])=>x>=a&&x<=a+w&&y>=b&&y<=b+d);if(b)b[4]()});
+
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;const d=Math.max(1.35,1.75/cam.aspect);cam.position.set(.1,.08+d*.12,d);cam.updateProjectionMatrix()}onresize=size;size();
+$('msg').textContent='Tap the wheel or screen · turn your phone sideways';
+const clock=new T.Clock();let t=0;
+ren.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);t+=dt;wheel.root.rotation.z=-$('turn').value;
+for(const o of wheel.taps){const u=o.userData;u.press=Math.max(0,u.press-dt*5);if(u.paddle)o.position.z=-u.press*.008;else if(u.roll)u.roll.rotation.x=T.MathUtils.damp(u.roll.rotation.x,u.spin,12,dt);else o.position.z=u.z-u.press*.003}
+if(S.play)S.pos=(S.pos+dt)%187;if(!S.park)S.route=(S.route+dt*.015)%1;if(S.charge&&S.park)S.batt=Math.min(100,S.batt+dt*.1);
+disp.paint(t);orbit.update();ren.render(scene,cam)});
+`;
+await import(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+}catch(e){console.error(e);document.getElementById('msg').textContent='Could not load: '+e.message}
+</script></body></html>
