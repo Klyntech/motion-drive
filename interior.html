@@ -1,101 +1,128 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Motion Drive interior</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#070504;color:#b7a890;font:13px Georgia,serif;-webkit-user-select:none;user-select:none}canvas{display:block;touch-action:none}
 div{position:fixed;left:12px;right:12px;bottom:14px;display:flex;gap:10px}button{flex:1;padding:14px 4px;border-radius:30px;border:1px solid #8a744f;background:#15100ccc;color:#ecdfc6;font:14px Georgia,serif}p{position:fixed;top:4px;width:100%;text-align:center;pointer-events:none}</style></head><body>
-<p>Drag to look around</p>
+<p id="msg">Loading interior…</p>
 <div><button id="bDrive">Driver seat</button><button id="bCabin">Whole cabin</button><button id="bTheme">Ambience</button></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
+// The cluster and wheel are built from the code in cluster.html and wheel.html, so edits there show up here.
+const get=async f=>{const r=await fetch(f,{cache:'no-cache'});if(!r.ok)throw Error(f+' '+r.status);return r.text()};
+function cut(s,a,b){const i=s.indexOf(a),j=s.indexOf(b);if(i<0||j<0)throw Error('missing: '+a);return s.slice(i,j)}
+try{
+const[c,w]=await Promise.all([get('cluster.html'),get('wheel.html')]);
+const code=`
 import * as T from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 const PI=Math.PI,$=id=>document.getElementById(id),rnd=Math.random;
-const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.toneMapping=T.ACESFilmicToneMapping;ren.shadowMap.enabled=true;document.body.prepend(ren.domElement);
+function buildCluster(scene){${cut(c,'function tex(','const themes=')}
+return{speedo,tacho,ambient,mapT,m,tex,grain,walnut,leather,wood,gold,piano,thread}}
+function buildWheel(){const tone=()=>{};${cut(w,'/* textures and materials */','/* sound and tapping */')}
+root=new T.Group();taps=[];luxury();return root}
+`+MAIN;
+await import(URL.createObjectURL(new Blob([code.replace('__END__','')],{type:'text/javascript'})));
+}catch(e){console.error(e);document.getElementById('msg').textContent='Could not load: '+e.message}
+</script>
+<script type="text/plain" id="main">
+const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=.9;document.body.prepend(ren.domElement);
 const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.04).texture;
-const cam=new T.PerspectiveCamera(65,1,.02,50);cam.rotation.order='YXZ';
-const sun=new T.DirectionalLight(0xffd2a0,1.6);sun.position.set(-1.5,3,-2);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;scene.add(sun,new T.HemisphereLight(0x9fb4e0,0x241810,.5));
+const cam=new T.PerspectiveCamera(60,1,.02,50);cam.rotation.order='YXZ';
+const key=new T.DirectionalLight(0xffe4c4,2);key.position.set(-1.2,2.6,-1.6);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-2,right:2,top:2,bottom:-2});key.shadow.bias=-.0004;key.shadow.normalBias=.01;
+const fill=new T.PointLight(0xffc890,.5,4);fill.position.set(0,1.45,.6);scene.add(key,fill);
 
-function tex(w,h,draw,rx=1,ry=1){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=8;return t}
-scene.background=tex(4,256,g=>{const s=g.createLinearGradient(0,0,0,256);['#0b1430','#35426b','#e8976a','#3a2f3a'].forEach((c,i)=>s.addColorStop([0,.3,.5,.6][i],c));g.fillStyle=s;g.fillRect(0,0,4,256)});
-const walnut=tex(1024,256,g=>{g.fillStyle='#3d1e0d';g.fillRect(0,0,1024,256);for(let i=0;i<180;i++){g.strokeStyle=rnd()<.55?`rgba(14,5,0,${rnd()*.6})`:`rgba(170,100,48,${rnd()*.35})`;g.lineWidth=1+rnd()*6;const y=rnd()*300-20,a=rnd()*50-25;g.beginPath();g.moveTo(0,y);g.bezierCurveTo(300,y+a,700,y-a,1024,y);g.stroke()}});
-const quilt=tex(256,256,g=>{g.fillStyle='#8a5530';g.fillRect(0,0,256,256);for(const[w,c]of[[16,'#70421f'],[5,'#4a2a12'],[1.5,'#d9b98a']]){g.strokeStyle=c;g.lineWidth=w;for(let i=-256;i<=512;i+=64){g.beginPath();g.moveTo(i,0);g.lineTo(i+256,256);g.moveTo(i,0);g.lineTo(i-256,256);g.stroke()}}},2,3);
+const cl=new T.Group(),K=buildCluster(cl);cl.scale.setScalar(.034);cl.position.set(-.43,.99,-.19);cl.rotation.x=-.12;scene.add(cl);
+cl.traverse(o=>{if(o.isLight)o.visible=false});
+const wheel=buildWheel();wheel.position.set(-.43,.79,.02);wheel.rotation.x=-.34;scene.add(wheel);
+wheel.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true});
 
+const rep=(t,x,y)=>{const n=t.clone();n.repeat.set(x,y);n.offset.set(0,0);n.needsUpdate=true;return n};
 const P=o=>new T.MeshPhysicalMaterial(o);
-const leather=P({color:0x1d130d,roughness:.6}),tan=P({color:0x7a4a28,roughness:.55}),seatQ=P({map:quilt,bumpMap:quilt,bumpScale:2,roughness:.55}),
-wood=P({map:walnut,roughness:.22,clearcoat:1}),gold=P({color:0xb59b72,metalness:1,roughness:.28}),piano=P({color:0x050403,roughness:.1,clearcoat:1}),
-ambient=new T.MeshBasicMaterial({color:0xff9a3c,toneMapped:false});
+const hide=(color,r,x,y)=>P({color,roughness:r,bumpMap:rep(K.grain,x,y),bumpScale:.6,sheen:.3,sheenColor:0x6a4a38,envMapIntensity:.45});
+const dark=hide(0x1d130d,.55,5,5),tan=hide(0x6e3d1f,.5,5,5),boxTan=hide(0x6e3d1f,.5,2,2),
+wood=P({map:rep(K.walnut,.7,3),roughness:.2,clearcoat:1,clearcoatRoughness:.04,envMapIntensity:.6}),{gold,piano,thread}=K,ambient=K.ambient;
+// diamond-in-diamond quilting: colour and height maps
+const quilt=(bump)=>{const t=K.tex(512,512,g=>{g.fillStyle=bump?'#000':'#6e3d1f';g.fillRect(0,0,512,512);
+for(let x=0;x<=512;x+=128)for(let y=0;y<=512;y+=128)for(const[px,py]of[[x,y],[x+64,y+64]]){
+const d=r=>{g.beginPath();g.moveTo(px,py-r);g.lineTo(px+r,py);g.lineTo(px,py+r);g.lineTo(px-r,py);g.closePath()};
+if(bump){const s=g.createRadialGradient(px,py,4,px,py,64);s.addColorStop(0,'#fff');s.addColorStop(.7,'#999');s.addColorStop(1,'#111');g.fillStyle=s;d(62);g.fill()}
+g.setLineDash([7,5]);g.strokeStyle=bump?'#222':'#d6b386';g.lineWidth=2.5;d(54);g.stroke();d(30);g.stroke();g.setLineDash([])}})[0];t.wrapS=t.wrapT=T.RepeatWrapping;if(bump)t.colorSpace=T.NoColorSpace;return t};
+const seatQ=P({map:quilt(),bumpMap:quilt(true),bumpScale:6,roughness:.48,sheen:.3,envMapIntensity:.5});
 
 function add(geo,m,x=0,y=0,z=0,p=scene){const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
-const box=(w,h,d,r,m,x,y,z,p)=>add(new RoundedBoxGeometry(w,h,d,4,r),m,x,y,z,p);
-const cyl=(r,h,m,x,y,z,p,n=48)=>add(new T.CylinderGeometry(r,r,h,n),m,x,y,z,p);
-const ring=(r,t,m,x,y,z,p)=>add(new T.TorusGeometry(r,t,12,64),m,x,y,z,p);
-const tube=(pts,r,m)=>add(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v))),80,r,12),m);
-// side profile [z,y] swept across the car
-function sweep(pts,width,m,x=0){const s=new T.Shape();s.moveTo(...pts[0]);s.splineThru(pts.slice(1).map(p=>new T.Vector2(...p)));
-const o=add(new T.ExtrudeGeometry(s,{depth:width,bevelThickness:.015,bevelSize:.015,bevelSegments:4,curveSegments:24}),m,x+width/2,0,0);o.rotation.y=-PI/2;return o}
+const box=(w,h,d,r,m,x,y,z,p)=>add(new RoundedBoxGeometry(w,h,d,5,r),m,x,y,z,p);
+const cyl=(r,h,m,x,y,z,p)=>add(new T.CylinderGeometry(r,r,h,64),m,x,y,z,p);
+const ring=(r,t,m,x,y,z,p)=>add(new T.TorusGeometry(r,t,20,96),m,x,y,z,p);
+const curve=pts=>new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v)));
+const tube=(pts,r,m,p)=>add(new T.TubeGeometry(curve(pts),100,r,16),m,0,0,0,p);
+const stitchGeo=new T.CapsuleGeometry(.0009,.007,2,5);
+function stitch(pts,p=scene){const c=curve(pts),n=Math.floor(c.getLength()/.012),m=new T.InstancedMesh(stitchGeo,thread,n),o=new T.Object3D(),up=new T.Vector3(0,1,0);
+for(let i=0;i<n;i++){c.getPointAt((i+.5)/n,o.position);o.quaternion.setFromUnitVectors(up,c.getTangentAt((i+.5)/n));o.updateMatrix();m.setMatrixAt(i,o.matrix)}p.add(m)}
+function sweep(pts,width,m){const s=new T.Shape();s.moveTo(...pts[0]);s.splineThru(pts.slice(1).map(p=>new T.Vector2(...p)));
+add(new T.ExtrudeGeometry(s,{depth:width,bevelThickness:.02,bevelSize:.012,bevelSegments:8,curveSegments:48}),m,width/2,0,0).rotation.y=-PI/2}
 
-// shell: floor, roof, pillars, screen header
-box(2,.08,2.6,.03,leather,0,.1,.3);box(1.7,.06,1.3,.03,leather,0,1.62,.75);
-for(const s of[-1,1]){tube([[s*.95,.92,-.7],[s*.82,1.35,-.25],[s*.7,1.58,.15]],.045,leather);tube([[s*.72,1.58,.15],[s*.78,1.56,1.3]],.05,leather);box(.09,1.5,.14,.04,leather,s*.9,.9,1.05)}
-tube([[-.7,1.58,.14],[0,1.62,.08],[.7,1.58,.14]],.04,leather);
-box(.24,.07,.03,.014,piano,0,1.47,.14);
-tube([[-.93,.95,-.72],[0,.97,-.82],[.93,.95,-.72]],.02,piano);
+// shell
+box(2,.08,2.6,.03,dark,0,.1,.3);box(1.7,.06,1.2,.03,dark,0,1.66,.8);
+for(const s of[-1,1]){tube([[s*.96,.93,-.72],[s*.84,1.36,-.28],[s*.72,1.6,.15]],.05,dark);tube([[s*.72,1.6,.15],[s*.8,1.58,1.4]],.055,dark);stitch([[s*.91,.95,-.66],[s*.79,1.36,-.23],[s*.67,1.57,.18]])}
+tube([[-.72,1.6,.14],[0,1.65,.08],[.72,1.6,.14]],.045,dark);box(.25,.075,.035,.015,piano,0,1.5,.14);
 
-// dashboard: leather top, walnut band, tan knee roll
-sweep([[-.78,.95],[-.5,.99],[-.24,.95],[-.22,.9],[-.4,.86],[-.75,.82]],1.86,leather);
-sweep([[-.6,.88],[-.3,.86],[-.27,.76],[-.33,.7],[-.6,.7]],1.84,wood);
-sweep([[-.62,.7],[-.34,.69],[-.29,.62],[-.36,.52],[-.62,.5]],1.84,tan);
-const strip=(y,z,w=1.8)=>box(w,.006,.008,.002,ambient,0,y,z);strip(.868,-.235);strip(.69,-.29);
-for(const y of[.885,.705])box(1.82,.008,.012,.003,gold,0,y,-.245-(y<.8?.05:0));
+// dashboard: rolled leather top, walnut veneer, tan lower roll
+sweep([[-.8,.94],[-.55,.965],[-.27,.93],[-.24,.89],[-.3,.86],[-.75,.82]],1.86,dark);
+sweep([[-.55,.865],[-.29,.86],[-.262,.79],[-.3,.715],[-.55,.71]],1.84,wood);
+sweep([[-.6,.7],[-.31,.695],[-.265,.645],[-.3,.57],[-.6,.53]],1.84,tan);
+for(const[y,z]of[[.935,-.238],[.682,-.268],[.6,-.262]])stitch([[-.91,y,z],[0,y,z],[.91,y,z]]);
+for(const[y,z]of[[.869,-.262],[.705,-.285]]){tube([[-.91,y,z],[0,y,z+.004],[.91,y,z]],.0055,gold);tube([[-.9,y-.012,z],[0,y-.012,z+.004],[.9,y-.012,z]],.0022,ambient)}
 
-// round vents with organ-stop pulls
-for(const x of[-.78,-.13,.13,.78]){const z=-.235;cyl(.058,.04,piano,x,.79,z-.02).rotation.x=PI/2;ring(.06,.008,gold,x,.79,z+.005);
-for(const d of[-.028,0,.028])box(.1,.006,.01,.002,gold,x,.79+d,z);cyl(.008,.05,gold,x,.705,z+.01).rotation.x=PI/2;ring(.011,.004,gold,x,.705,z+.038)}
+// vents: deep bezel, knurled gold, louvres, organ-stop pull
+function knurl(r,x,y,z,n){for(let i=0;i<n;i++){const a=i/n*PI*2,o=box(.0035,.0035,.014,.001,gold,x+Math.cos(a)*r,y+Math.sin(a)*r,z);o.rotation.z=a}}
+for(const x of[-.79,-.13,.13,.79]){const y=.787,z=-.245;cyl(.062,.035,piano,x,y,z-.012).rotation.x=PI/2;ring(.064,.008,gold,x,y,z+.012);knurl(.055,x,y,z+.012,48);ring(.046,.003,gold,x,y,z+.014);
+for(const d of[-.027,-.009,.009,.027])box(2*Math.sqrt(.045**2-d*d),.004,.012,.0015,gold,x,y+d,z+.008).rotation.x=.3;
+cyl(.0075,.05,gold,x,.702,z+.012).rotation.x=PI/2;ring(.011,.0045,gold,x,.702,z+.038)}
 
-// mounts for the cluster and wheel pieces
-const clusterMount=new T.Group();clusterMount.name='mount-cluster';clusterMount.position.set(-.45,.95,-.3);scene.add(clusterMount);
-box(.42,.035,.14,.016,leather,0,.075,-.02,clusterMount);box(.38,.13,.03,.012,piano,0,0,-.05,clusterMount);
-const wheelMount=new T.Group();wheelMount.name='mount-wheel';wheelMount.position.set(-.45,.76,-.02);wheelMount.rotation.x=-.3;scene.add(wheelMount);
-cyl(.038,.26,piano,0,0,-.13,wheelMount).rotation.x=PI/2;
+// centre screen and clock
+K.m.fillStyle='#0c0908';K.m.fillRect(0,0,640,700);K.m.strokeStyle='#4a3a28';K.m.lineWidth=4;for(let i=0;i<14;i++){K.m.beginPath();K.m.moveTo(0,i*60);K.m.bezierCurveTo(200,i*60-70,420,i*60+40,640,i*60-50);K.m.stroke()}
+K.m.strokeStyle='#d9b77a';K.m.lineWidth=14;K.m.beginPath();K.m.moveTo(320,700);K.m.bezierCurveTo(320,430,340,300,450,0);K.m.stroke();K.m.fillStyle='#f6ead0';K.m.font='italic 44px Georgia';K.m.textAlign='center';K.m.fillText('Motion Drive',320,660);K.mapT.needsUpdate=true;
+box(.3,.21,.03,.012,gold,0,.99,-.265);box(.285,.195,.01,.004,piano,0,.99,-.248);
+add(new T.PlaneGeometry(.265,.175),new T.MeshBasicMaterial({map:K.mapT,toneMapped:false}),0,.99,-.242);
 
-// centre screen
-const sc=tex(640,360,g=>{g.fillStyle='#0c0908';g.fillRect(0,0,640,360);g.strokeStyle='#3a2f24';g.lineWidth=3;for(let i=-20;i<360;i+=55){g.beginPath();g.moveTo(0,i);g.bezierCurveTo(200,i-40,420,i+60,640,i);g.stroke()}
-g.strokeStyle='#d9b77a';g.lineWidth=10;g.beginPath();g.moveTo(320,360);g.bezierCurveTo(310,220,350,140,470,0);g.stroke();g.fillStyle='#f6ead0';g.font='italic 34px Georgia';g.textAlign='center';g.fillText('Motion Drive',320,42)});
-box(.37,.22,.025,.012,gold,.0,.975,-.27);add(new T.PlaneGeometry(.35,.2),new T.MeshBasicMaterial({map:sc,toneMapped:false}),0,.975,-.256);
+// console
+sweep([[-.34,.72],[-.2,.63],[0,.57],[.55,.565],[.6,.3],[-.5,.2]],.29,dark);
+box(.24,.014,.27,.006,wood,0,.67,-.15).rotation.x=.6;box(.25,.018,.46,.008,wood,0,.586,.2);
+for(const x of[-.135,.135]){tube([[x,.72,-.27],[x,.6,-.05],[x,.595,.2],[x,.595,.45]],.0065,gold);stitch([[x*1.12,.7,-.27],[x*1.12,.585,-.02],[x*1.12,.582,.45]])}
+function knob(x,y,z,r,h){cyl(r,h,piano,x,y,z);for(let i=0;i<48;i++){const a=i/48*PI*2;box(.0035,h*.75,.0035,.001,gold,x+Math.cos(a)*r,y,z+Math.sin(a)*r).rotation.y=-a}ring(r*.8,.003,gold,x,y+h/2,z).rotation.x=PI/2}
+knob(0,.618,.1,.038,.045);knob(-.08,.605,.23,.017,.022);knob(.08,.605,.23,.017,.022);
+for(const x of[-.06,.06]){cyl(.042,.006,piano,x,.597,.35);ring(.045,.006,gold,x,.601,.35).rotation.x=PI/2}
+for(let i=0;i<6;i++)box(.028,.01,.02,.004,gold,-.095+i*.038,.697,-.185).rotation.x=.6;
+box(.27,.1,.36,.045,boxTan,0,.61,.66);stitch([[-.09,.662,.5],[-.09,.662,.82]]);stitch([[.09,.662,.5],[.09,.662,.82]]);
 
-// centre console: walnut waterfall, rotary selector, knobs, cup holders, armrest
-sweep([[-.34,.74],[-.2,.64],[0,.57],[.55,.56],[.6,.3],[-.5,.2]],.28,leather);
-const fall=box(.24,.015,.26,.006,wood,0,.665,-.16);fall.rotation.x=.6;
-box(.25,.02,.44,.008,wood,0,.578,.2);
-for(const x of[-.135,.135])box(.012,.012,.62,.004,gold,x,.585,.14);
-function knob(x,y,z,r,h){cyl(r,h,piano,x,y,z);for(let i=0;i<36;i++){const a=i/36*PI*2;box(.004,h*.8,.004,.001,gold,x+Math.cos(a)*r,y,z+Math.sin(a)*r)}ring(r*.75,.003,gold,x,y+h/2,z).rotation.x=PI/2}
-knob(0,.61,.1,.038,.045);knob(-.075,.6,.22,.018,.025);knob(.075,.6,.22,.018,.025);
-for(const x of[-.06,.06]){cyl(.042,.01,piano,x,.592,.34);ring(.044,.005,gold,x,.598,.34).rotation.x=PI/2}
-for(let i=0;i<6;i++)box(.028,.012,.018,.004,gold,-.095+i*.038,.695,-.19).rotation.x=.6;
-box(.27,.09,.36,.04,tan,0,.59,.64);
-
-// front seats and rear bench
+// seats: quilted centres, bolsters with piping
 function seat(x,z){const g=new T.Group();g.position.set(x,0,z);scene.add(g);
-box(.34,.13,.5,.06,seatQ,0,.4,0,g);for(const s of[-1,1])box(.11,.18,.52,.05,tan,s*.22,.42,0,g);
+box(.34,.13,.5,.06,seatQ,0,.4,0,g);for(const s of[-1,1]){box(.12,.19,.53,.058,boxTan,s*.22,.43,0,g);tube([[s*.17,.51,-.25],[s*.17,.525,0],[s*.17,.51,.23]],.006,dark,g)}
 const b=new T.Group();b.position.set(0,.45,.24);b.rotation.x=.18;g.add(b);
-box(.34,.6,.11,.05,seatQ,0,.32,0,b);for(const s of[-1,1])box(.11,.58,.17,.05,tan,s*.21,.31,-.02,b);
-box(.24,.17,.1,.05,leather,0,.73,0,b);for(const s of[-1,1])cyl(.008,.1,gold,s*.06,.63,0,b)}
-seat(-.47,.72);seat(.47,.72);
-box(1.5,.16,.45,.07,seatQ,0,.38,1.45);box(1.5,.62,.14,.06,seatQ,0,.74,1.72).rotation.x=.15;
+box(.34,.62,.11,.05,seatQ,0,.33,0,b);for(const s of[-1,1]){box(.12,.6,.18,.058,boxTan,s*.215,.32,-.025,b);tube([[s*.165,.04,-.075],[s*.17,.35,-.1],[s*.15,.64,-.06]],.006,dark,b);stitch([[s*.205,.06,-.118],[s*.21,.35,-.118],[s*.195,.58,-.112]],b)}
+box(.24,.18,.11,.052,boxTan,0,.76,0,b);for(const s of[-1,1])cyl(.008,.1,gold,s*.06,.65,0,b)}
+seat(-.47,.82);seat(.47,.82);
+box(1.5,.16,.45,.075,seatQ,0,.38,1.55);box(1.5,.62,.14,.065,seatQ,0,.74,1.82).rotation.x=.15;
 
 // door cards
-for(const s of[-1,1]){const x=s*.93;box(.07,.62,1.7,.03,leather,x,.58,.28);box(.02,.11,1.5,.008,wood,x-s*.042,.8,.24);
-box(.09,.06,.6,.025,tan,x-s*.07,.63,.38);box(.006,.006,1.5,.002,ambient,x-s*.05,.73,.24);box(.02,.018,.12,.007,gold,x-s*.055,.8,-.02);
-const spk=ring(.11,.008,gold,x-s*.04,.45,-.28);spk.rotation.y=PI/2;cyl(.105,.01,piano,x-s*.035,.45,-.28).rotation.z=PI/2}
+for(const s of[-1,1]){const x=s*.94;box(.07,.62,1.8,.03,dark,x,.58,.28);box(.022,.12,1.6,.009,wood,x-s*.042,.81,.22);
+box(.1,.07,.65,.032,boxTan,x-s*.07,.63,.36);stitch([[x-s*.115,.667,.05],[x-s*.115,.667,.68]]);
+tube([[x-s*.05,.73,-.55],[x-s*.056,.735,.2],[x-s*.05,.73,1.05]],.0035,ambient);box(.022,.02,.12,.008,gold,x-s*.058,.82,-.02);
+ring(.11,.008,gold,x-s*.04,.45,-.3).rotation.y=PI/2;for(let r=.02;r<.1;r+=.016)ring(r,.0025,piano,x-s*.04,.45,-.3).rotation.y=PI/2}
 
-const views={drive:[-.43,1.18,.72,0,-.22],cabin:[0,1.45,1.32,0,-.4]};let view=views.drive,yaw=view[3],pitch=view[4],drag;
-function go(v){view=v;yaw=v[3];pitch=v[4]}
-$('bDrive').onclick=()=>go(views.drive);$('bCabin').onclick=()=>go(views.cabin);
+const comp=new EffectComposer(ren);comp.renderTarget1.samples=comp.renderTarget2.samples=4;comp.addPass(new RenderPass(scene,cam));comp.addPass(new UnrealBloomPass(new T.Vector2(innerWidth,innerHeight),.22,.3,.92));comp.addPass(new OutputPass());
+const views={drive:[-.43,1.2,.66,0,-.27],cabin:[0,1.45,1.4,0,-.42]};let view=views.drive,yaw=0,pitch=view[4],drag;
+const go=v=>{view=v;yaw=v[3];pitch=v[4]};$('bDrive').onclick=()=>go(views.drive);$('bCabin').onclick=()=>go(views.cabin);
 let th=0;$('bTheme').onclick=()=>{th=(th+1)%3;ambient.color.set([0xff9a3c,0x3c9cff,0xc41f45][th])};
 const el=ren.domElement;el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};el.onpointerup=el.onpointercancel=()=>drag=null;
 el.onpointermove=e=>{if(!drag)return;yaw=T.MathUtils.clamp(drag[2]+(e.clientX-drag[0])*.004,-1.4,1.4);pitch=T.MathUtils.clamp(drag[3]+(e.clientY-drag[1])*.003,-.9,.4)};
-function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?88:65;cam.updateProjectionMatrix()}
+function size(){ren.setSize(innerWidth,innerHeight);comp.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?84:58;cam.updateProjectionMatrix()}
 onresize=size;size();
 const pos=new T.Vector3(...view.slice(0,3)),to=new T.Vector3();
-ren.setAnimationLoop(()=>{pos.lerp(to.set(view[0],view[1],view[2]),.08);cam.position.copy(pos);cam.rotation.set(pitch,yaw,0);ren.render(scene,cam)});
+K.speedo(0,'0','km/h');K.tacho(.1,'N','gear');$('msg').textContent='Drag to look around';
+ren.setAnimationLoop(()=>{pos.lerp(to.set(view[0],view[1],view[2]),.08);cam.position.copy(pos);cam.rotation.set(pitch,yaw,0);comp.render()});
 </script></body></html>
