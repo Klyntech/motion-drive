@@ -2,10 +2,10 @@
 <title>Motion Drive full car</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#090a0d;font:14px system-ui;color:#e8eef5}canvas{display:block;touch-action:none}
 div{position:fixed;left:14px;right:14px;bottom:10px;text-align:center}p{margin:6px;text-shadow:0 1px 4px #000}button{padding:9px 14px;border-radius:10px;border:0;background:#222a35cc;color:inherit;margin:0 3px}</style></head><body>
-<div><p id="msg">Loading the car…</p><button id="reset">Reset view</button><button id="ar">AR off</button><button id="fit" hidden></button></div>
+<div><p id="msg">Loading the car…</p><button id="reset">Reset view</button><button id="ar">AR off</button><button id="who">Female hands</button><button id="fit" hidden></button></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
-// Built from ev-interior.html, ev-dashboard.html (which loads ev-hud.html) and ev-wheel.html, so edits there show up here.
+// Built from ev-interior.html, ev-dashboard.html (which loads ev-hud.html), ev-wheel.html and hands.html, so edits there show up here.
 import * as T from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -14,7 +14,7 @@ const $=id=>document.getElementById(id),PI=Math.PI,AF=Object.getPrototypeOf(asyn
 const get=async f=>{const r=await fetch(f,{cache:'no-cache'});if(!r.ok)throw Error(f+' '+r.status);return r.text()};
 function cut(s,a,b){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('missing: '+(i<0?a:b));return s.slice(i,j)}
 try{
-const[inside,dashSrc,wheelSrc]=await Promise.all(['ev-interior.html','ev-dashboard.html','ev-wheel.html'].map(get));
+const[inside,dashSrc,wheelSrc,handSrc]=await Promise.all(['ev-interior.html','ev-dashboard.html','ev-wheel.html','hands.html'].map(get));
 const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.toneMapping=T.ACESFilmicToneMapping;ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.prepend(ren.domElement);
 const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.03).texture;
 
@@ -37,6 +37,24 @@ const k=1.04;D.dash.scale.x=k;D.dash.position.x=D.CX*(1-k);car.position.set(cabi
 const W=await new AF('T','scene','PI','RoundedBoxGeometry',
 'const V=(x,y,z=0)=>new T.Vector3(x,y,z),rnd=Math.random;'+cut(wheelSrc,'function canvas(','let ac;function click')+';return{root,taps,show}')(T,scene,PI,RoundedBoxGeometry);
 W.root.position.y=-.006-DROP;
+
+// hands gripping the rim at 9 and 3; they are children of the wheel, so they turn with it
+const buildHand=new Function('T',cut(handSrc,'// hands: start','// hands: end')+';return buildHand')(T);
+const hands=new T.Group();W.root.add(hands);
+function grip(female){hands.clear();
+// curl that closes round the rim, and where the rim's centre then sits inside the hand
+const curl=female?.92:.88,yc=female?.083:.089,zc=.036;
+for(const side of[1,-1]){const hand=buildHand(T,{female,curl,tone:0xd9a183});hand.scale.x=side;
+hand.traverse(o=>{o.castShadow=o.receiveShadow=true});
+const g=new T.Group();g.add(hand);
+g.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(0,side,0),new T.Vector3(0,0,-1),new T.Vector3(-side,0,0)));
+g.position.set(side*(.174+zc),.01,yc);hands.add(g)}}
+// sleeves run from each wrist back toward the driver
+const sleeves=new T.Group(),cloth=new T.MeshStandardMaterial({color:0x1c2230,roughness:.9});W.root.add(sleeves);
+for(const side of[1,-1]){const a=new T.Vector3(side*.21,.01,.15),b=new T.Vector3(side*.25,-.17,.43),d=b.clone().sub(a),m=new T.Mesh(new T.CylinderGeometry(.046,.028,d.length(),24),cloth);
+m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());sleeves.add(m)}
+let female=false;grip(female);
+$('who').onclick=e=>{female=!female;grip(female);e.target.textContent=female?'Male hands':'Female hands';ren.shadowMap.needsUpdate=true};
 
 const tv=D.tv,S=tv?tv.S:{park:true,temp:21,route:.2,song:0,batt:68,play:false};
 function control(n){if(n==='Media'){if(S.tab===1)S.play=!S.play;S.tab=1}if(n==='Camera')S.tab=0;if(n==='Phone')S.tab=3;if(n==='Autopilot')S.park=!S.park;if(n==='Volume')S.vol=(S.vol+1)%11}
