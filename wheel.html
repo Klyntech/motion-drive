@@ -1,0 +1,62 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Drive wheel</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#15181d;font:14px system-ui;color:#dde}canvas{display:block}
+#ui{position:fixed;left:14px;right:14px;bottom:18px;display:flex;gap:12px;align-items:center}input{flex:1}button{padding:12px;border-radius:10px;border:0;background:#cfe3ff}</style></head><body>
+<div id="ui">Turn<input id="turn" type="range" min="-2" max="2" step=".01" value="0"><button id="save">Save .glb</button></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.toneMapping=T.ACESFilmicToneMapping;document.body.prepend(ren.domElement);
+const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.04).texture;
+const cam=new T.PerspectiveCamera(35,1,.01,10);new OrbitControls(cam,ren.domElement);
+const sun=new T.DirectionalLight(0xffffff,2);sun.position.set(-1,2,2);scene.add(sun);
+
+// leather grain normal map
+function grain(rx,ry){const n=256,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.fillStyle='rgb(128,128,255)';g.fillRect(0,0,n,n);
+for(let i=0;i<5000;i++){const x=Math.random()*n,y=Math.random()*n,r=1+Math.random()*2.5,a=g.createLinearGradient(x-r,y-r,x+r,y+r);a.addColorStop(0,'rgb(90,166,240)');a.addColorStop(1,'rgb(166,90,240)');g.fillStyle=a;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);return t}
+const P=o=>new T.MeshPhysicalMaterial(o);
+const leather=P({color:0x121316,roughness:.55,normalMap:grain(24,2),clearcoat:.15,name:'Leather'}),
+grip=P({color:0x0c0d0f,roughness:.8,normalMap:grain(10,3),name:'Grip'}),
+pad=P({color:0x141518,roughness:.6,normalMap:grain(9,9),name:'Pad'}),
+metal=P({color:0xbfc4ca,metalness:1,roughness:.28,name:'Aluminium'}),
+piano=P({color:0x050506,roughness:.12,clearcoat:1,name:'Piano'}),
+thread=P({color:0xb9a58a,roughness:.7,name:'Stitch'});
+
+const wheel=new T.Group();wheel.name='Steering_Wheel';scene.add(wheel);
+function add(geo,m,x=0,y=0,z=0,name){const o=new T.Mesh(geo,m);o.position.set(x,y,z);if(name)o.name=name;wheel.add(o);return o}
+// rim: flat-bottomed circle
+const pts=[];for(let i=0;i<64;i++){const a=i/64*Math.PI*2;pts.push(new T.Vector3(Math.cos(a)*.185,Math.max(Math.sin(a)*.185,-.148),0))}
+const rim=new T.CatmullRomCurve3(pts,true);
+add(new T.TubeGeometry(rim,240,.0165,32,true),leather,0,0,0,'Rim');
+for(const[a,b]of[[.02,.11],[.39,.48]]){const sub=new T.CatmullRomCurve3([...Array(20)].map((_,i)=>rim.getPointAt(a+(b-a)*i/19)));add(new T.TubeGeometry(sub,60,.0185,32),grip);
+for(const p of[sub.getPoint(0),sub.getPoint(1)])add(new T.SphereGeometry(.0172,24,16),grip,p.x,p.y,p.z)}
+const st=new T.BoxGeometry(.0052,.0011,.0011);
+for(let i=0;i<170;i++){const t=i/170,p=rim.getPointAt(t),d=rim.getTangentAt(t),inward=new T.Vector3(-d.y,d.x,0);
+for(const s of[-1,1]){const q=p.clone().addScaledVector(inward,.0165*.72).add(new T.Vector3(s*0,0,.0118+s*.0006)).addScaledVector(inward,s*.0014);
+add(st,thread,q.x,q.y,q.z).rotation.z=Math.atan2(d.y,d.x)+s*.45}}
+add(new T.TorusGeometry(.0172,.0022,12,32),metal,0,.185,0,'Marker').rotation.y=Math.PI/2;
+// extruded parts
+const shape=p=>{const s=new T.Shape();s.moveTo(...p[0]);for(let i=1;i<p.length;i++)s.quadraticCurveTo(...p[i]);return s};
+const solid=(s,d,b)=>new T.ExtrudeGeometry(s,{depth:d,bevelThickness:b,bevelSize:b,bevelSegments:5,curveSegments:32});
+for(const m of[-1,1]){const X=v=>v*m;
+add(solid(shape([[X(.04),.035],[X(.11),.045,X(.172),.04],[X(.18),.012,X(.17),-.018],[X(.11),-.02,X(.045),-.04],[X(.03),0,X(.04),.035]]),.008,.004),metal,0,0,-.008,'Spoke');
+add(solid(shape([[X(.082),.028],[X(.115),.035,X(.148),.028],[X(.156),.008,X(.146),-.008],[X(.115),-.006,X(.085),-.016],[X(.076),.006,X(.082),.028]]),.006,.003),piano,0,0,.006,'Buttons');
+for(let i=0;i<3;i++){const x=X(.096+i*.018);add(new T.CylinderGeometry(.0055,.0055,.004,24),metal,x,.013,.016).rotation.x=Math.PI/2;add(new T.CircleGeometry(.0038,24),piano,x,.013,.0182)}
+const roll=add(new T.CylinderGeometry(.008,.008,.012,32),metal,X(.068),-.002,.014);roll.rotation.z=Math.PI/2;
+add(solid(shape([[X(.09),.055],[X(.13),.072,X(.155),.05],[X(.17),.01,X(.15),-.03],[X(.12),-.01,X(.1),.01],[X(.085),.035,X(.09),.055]]),.004,.002),metal,0,0,-.045,'Paddle');
+add(solid(shape([[X(.012),-.045],[X(.035),-.05,X(.052),-.04],[X(.036),-.1,X(.034),-.148],[X(.026),-.152,X(.018),-.148],[X(.02),-.09,X(.012),-.045]]),.006,.003),metal,0,0,-.008,'Lower_Spoke')}
+add(solid(shape([[-.07,.045],[0,.07,.07,.045],[.085,.012,.055,-.04],[.035,-.072,0,-.072],[-.035,-.072,-.055,-.04],[-.085,.012,-.07,.045]]),.012,.012),pad,0,0,.002,'Hub_Pad');
+add(new T.TorusGeometry(.022,.0024,16,48),metal,0,0,.0275,'Emblem');
+{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle='#08090b';g.fillRect(0,0,128,128);g.fillStyle='#e8edf2';g.font='600 52px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText('MD',64,66);
+const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;add(new T.CircleGeometry(.0205,48),P({map:t,roughness:.15,clearcoat:1}),0,0,.0268)}
+add(new T.CylinderGeometry(.032,.04,.09,32),piano,0,0,-.06,'Column').rotation.x=Math.PI/2;
+
+document.querySelector('#save').onclick=()=>new GLTFExporter().parse(wheel,buf=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf]));a.download='steering-wheel.glb';a.click()},console.error,{binary:true});
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.position.set(0,.05,Math.max(.75,.65/cam.aspect));cam.lookAt(0,0,0);cam.updateProjectionMatrix()}
+onresize=size;size();
+ren.setAnimationLoop(()=>{wheel.rotation.z=-document.querySelector('#turn').value;ren.render(scene,cam)});
+</script></body></html>
