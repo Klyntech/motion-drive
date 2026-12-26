@@ -21,20 +21,22 @@ const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(
 // cabin, mirrors and AR head-up display
 const cabin=await new AF('T','scene','RoundedBoxGeometry','Reflector',
 cut(inside,'const PI=','const ren=')+cut(inside,'function tex(','const cam=')+';return{CX,eye,drawAR,hud}')(T,scene,RoundedBoxGeometry,Reflector);
-// sit the AR display lower and smaller, to leave more of the view ahead clear
-cabin.hud.position.y=.16;cabin.hud.scale.setScalar(.85);
+// how far the dash, TV and wheel sit below their own files, to meet the door line
+const DROP=.11;
+// AR display: smaller, and low enough to leave the view ahead clear
+cabin.hud.position.y=.09;cabin.hud.scale.setScalar(.85);
 
 // dashboard, its screens and the TV
 const car=new T.Group();scene.add(car);
 const D=await new AF('T','scene','RoundedBoxGeometry',
 cut(dashSrc,'const PI=','const ren=')+cut(dashSrc,'const P=o=>','const guide=')+';return{CX,dash,screens,tv}')(T,car,RoundedBoxGeometry);
 // widen the dash slightly to the cabin's fit box and line up the two centres
-const k=1.04;D.dash.scale.x=k;D.dash.position.x=D.CX*(1-k);car.position.x=cabin.CX-D.CX;
+const k=1.04;D.dash.scale.x=k;D.dash.position.x=D.CX*(1-k);car.position.set(cabin.CX-D.CX,-DROP,0);
 
 // steering wheel, on the driver's centre line
 const W=await new AF('T','scene','PI','RoundedBoxGeometry',
 'const V=(x,y,z=0)=>new T.Vector3(x,y,z),rnd=Math.random;'+cut(wheelSrc,'function canvas(','let ac;function click')+';return{root,taps,show}')(T,scene,PI,RoundedBoxGeometry);
-W.root.position.y=-.006;
+W.root.position.y=-.006-DROP;
 
 const tv=D.tv,S=tv?tv.S:{park:true,temp:21,route:.2,song:0,batt:68,play:false};
 function control(n){if(n==='Media'){if(S.tab===1)S.play=!S.play;S.tab=1}if(n==='Camera')S.tab=0;if(n==='Phone')S.tab=3;if(n==='Autopilot')S.park=!S.park;if(n==='Volume')S.vol=(S.vol+1)%11}
