@@ -1,115 +1,10 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Motion Drive interior</title>
-<style>html,body{margin:0;height:100%;overflow:hidden;background:#070504;color:#b7a890;font:13px Georgia,serif;-webkit-user-select:none;user-select:none}canvas{display:block;touch-action:none}
-div{position:fixed;left:12px;right:12px;bottom:14px;display:flex;gap:10px}button{flex:1;padding:14px 4px;border-radius:30px;border:1px solid #8a744f;background:#15100ccc;color:#ecdfc6;font:14px Georgia,serif}p{position:fixed;top:4px;width:100%;text-align:center;pointer-events:none}</style></head><body>
-<p id="msg">Loading interior…</p>
-<div><button id="bDrive">Driver seat</button><button id="bCabin">Whole cabin</button><button id="bTheme">Ambience</button></div>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0d1014;color:#eef3f7;font:13px system-ui,sans-serif;-webkit-user-select:none;user-select:none}canvas{display:block;touch-action:none}
+div{position:fixed;left:12px;right:12px;bottom:14px;display:flex;gap:8px}button{flex:1;padding:14px 4px;border-radius:12px;border:1px solid #ffffff2a;background:#11161cbf;color:inherit;font:600 13px system-ui;touch-action:none}</style></head><body>
+<div><button id="bView">Cabin view</button><button id="bTheme">Trim</button><button id="bGas">Accelerate</button></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script type="text/plain" id="main">
-const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=.9;document.body.prepend(ren.domElement);
-const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.04).texture;
-const cam=new T.PerspectiveCamera(60,1,.02,50);cam.rotation.order='YXZ';
-const key=new T.DirectionalLight(0xffe4c4,2);key.position.set(-1.2,2.6,-1.6);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-2,right:2,top:2,bottom:-2});key.shadow.bias=-.0004;key.shadow.normalBias=.01;
-const fill=new T.PointLight(0xffc890,.5,4);fill.position.set(0,1.45,.6);scene.add(key,fill);
-
-const cl=new T.Group(),K=buildCluster(cl);cl.scale.setScalar(.034);cl.position.set(-.43,.99,-.19);cl.rotation.x=-.12;scene.add(cl);
-cl.traverse(o=>{if(o.isLight)o.visible=false});
-const wheel=buildWheel();wheel.position.set(-.43,.79,.02);wheel.rotation.x=-.34;scene.add(wheel);
-wheel.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true});
-
-const rep=(t,x,y)=>{const n=t.clone();n.repeat.set(x,y);n.offset.set(0,0);n.needsUpdate=true;return n};
-const P=o=>new T.MeshPhysicalMaterial(o);
-const hide=(color,r,x,y)=>P({color,roughness:r,bumpMap:rep(K.grain,x,y),bumpScale:.6,sheen:.3,sheenColor:0x6a4a38,envMapIntensity:.45});
-const dark=hide(0x1d130d,.55,5,5),tan=hide(0x6e3d1f,.5,5,5),boxTan=hide(0x6e3d1f,.5,2,2),
-wood=P({map:rep(K.walnut,.7,3),roughness:.2,clearcoat:1,clearcoatRoughness:.04,envMapIntensity:.6}),{gold,piano,thread}=K,ambient=K.ambient;
-// diamond-in-diamond quilting: colour and height maps
-const quilt=(bump)=>{const t=K.tex(512,512,g=>{g.fillStyle=bump?'#000':'#6e3d1f';g.fillRect(0,0,512,512);
-for(let x=0;x<=512;x+=128)for(let y=0;y<=512;y+=128)for(const[px,py]of[[x,y],[x+64,y+64]]){
-const d=r=>{g.beginPath();g.moveTo(px,py-r);g.lineTo(px+r,py);g.lineTo(px,py+r);g.lineTo(px-r,py);g.closePath()};
-if(bump){const s=g.createRadialGradient(px,py,4,px,py,64);s.addColorStop(0,'#fff');s.addColorStop(.7,'#999');s.addColorStop(1,'#111');g.fillStyle=s;d(62);g.fill()}
-g.setLineDash([7,5]);g.strokeStyle=bump?'#222':'#d6b386';g.lineWidth=2.5;d(54);g.stroke();d(30);g.stroke();g.setLineDash([])}})[0];t.wrapS=t.wrapT=T.RepeatWrapping;if(bump)t.colorSpace=T.NoColorSpace;return t};
-const seatQ=P({map:quilt(),bumpMap:quilt(true),bumpScale:6,roughness:.48,sheen:.3,envMapIntensity:.5});
-
-function add(geo,m,x=0,y=0,z=0,p=scene){const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
-const box=(w,h,d,r,m,x,y,z,p)=>add(new RoundedBoxGeometry(w,h,d,5,r),m,x,y,z,p);
-const cyl=(r,h,m,x,y,z,p)=>add(new T.CylinderGeometry(r,r,h,64),m,x,y,z,p);
-const ring=(r,t,m,x,y,z,p)=>add(new T.TorusGeometry(r,t,20,96),m,x,y,z,p);
-const curve=pts=>new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v)));
-const tube=(pts,r,m,p)=>add(new T.TubeGeometry(curve(pts),100,r,16),m,0,0,0,p);
-const stitchGeo=new T.CapsuleGeometry(.0009,.007,2,5);
-function stitch(pts,p=scene){const c=curve(pts),n=Math.floor(c.getLength()/.012),m=new T.InstancedMesh(stitchGeo,thread,n),o=new T.Object3D(),up=new T.Vector3(0,1,0);
-for(let i=0;i<n;i++){c.getPointAt((i+.5)/n,o.position);o.quaternion.setFromUnitVectors(up,c.getTangentAt((i+.5)/n));o.updateMatrix();m.setMatrixAt(i,o.matrix)}p.add(m)}
-function sweep(pts,width,m){const s=new T.Shape();s.moveTo(...pts[0]);s.splineThru(pts.slice(1).map(p=>new T.Vector2(...p)));
-add(new T.ExtrudeGeometry(s,{depth:width,bevelThickness:.02,bevelSize:.012,bevelSegments:8,curveSegments:48}),m,width/2,0,0).rotation.y=-PI/2}
-
-// shell
-box(2,.08,2.6,.03,dark,0,.1,.3);box(1.7,.06,1.2,.03,dark,0,1.66,.8);
-for(const s of[-1,1]){tube([[s*.96,.93,-.72],[s*.84,1.36,-.28],[s*.72,1.6,.15]],.05,dark);tube([[s*.72,1.6,.15],[s*.8,1.58,1.4]],.055,dark);stitch([[s*.91,.95,-.66],[s*.79,1.36,-.23],[s*.67,1.57,.18]])}
-tube([[-.72,1.6,.14],[0,1.65,.08],[.72,1.6,.14]],.045,dark);box(.25,.075,.035,.015,piano,0,1.5,.14);
-
-// dashboard: rolled leather top, walnut veneer, tan lower roll
-sweep([[-.8,.94],[-.55,.965],[-.27,.93],[-.24,.89],[-.3,.86],[-.75,.82]],1.86,dark);
-sweep([[-.55,.865],[-.29,.86],[-.262,.79],[-.3,.715],[-.55,.71]],1.84,wood);
-sweep([[-.6,.7],[-.31,.695],[-.265,.645],[-.3,.57],[-.6,.53]],1.84,tan);
-for(const[y,z]of[[.935,-.238],[.682,-.268],[.6,-.262]])stitch([[-.91,y,z],[0,y,z],[.91,y,z]]);
-for(const[y,z]of[[.869,-.262],[.705,-.285]]){tube([[-.91,y,z],[0,y,z+.004],[.91,y,z]],.0055,gold);tube([[-.9,y-.012,z],[0,y-.012,z+.004],[.9,y-.012,z]],.0022,ambient)}
-
-// vents: deep bezel, knurled gold, louvres, organ-stop pull
-function knurl(r,x,y,z,n){for(let i=0;i<n;i++){const a=i/n*PI*2,o=box(.0035,.0035,.014,.001,gold,x+Math.cos(a)*r,y+Math.sin(a)*r,z);o.rotation.z=a}}
-for(const x of[-.79,-.13,.13,.79]){const y=.787,z=-.245;cyl(.062,.035,piano,x,y,z-.012).rotation.x=PI/2;ring(.064,.008,gold,x,y,z+.012);knurl(.055,x,y,z+.012,48);ring(.046,.003,gold,x,y,z+.014);
-for(const d of[-.027,-.009,.009,.027])box(2*Math.sqrt(.045**2-d*d),.004,.012,.0015,gold,x,y+d,z+.008).rotation.x=.3;
-cyl(.0075,.05,gold,x,.702,z+.012).rotation.x=PI/2;ring(.011,.0045,gold,x,.702,z+.038)}
-
-// centre screen
-K.m.fillStyle='#0c0908';K.m.fillRect(0,0,640,700);K.m.strokeStyle='#4a3a28';K.m.lineWidth=4;for(let i=0;i<14;i++){K.m.beginPath();K.m.moveTo(0,i*60);K.m.bezierCurveTo(200,i*60-70,420,i*60+40,640,i*60-50);K.m.stroke()}
-K.m.strokeStyle='#d9b77a';K.m.lineWidth=14;K.m.beginPath();K.m.moveTo(320,700);K.m.bezierCurveTo(320,430,340,300,450,0);K.m.stroke();K.m.fillStyle='#f6ead0';K.m.font='italic 44px Georgia';K.m.textAlign='center';K.m.fillText('Motion Drive',320,660);K.mapT.needsUpdate=true;
-box(.3,.21,.03,.012,gold,0,.99,-.265);box(.285,.195,.01,.004,piano,0,.99,-.248);
-add(new T.PlaneGeometry(.265,.175),new T.MeshBasicMaterial({map:K.mapT,toneMapped:false}),0,.99,-.242);
-
-// console
-sweep([[-.34,.72],[-.2,.63],[0,.57],[.55,.565],[.6,.3],[-.5,.2]],.29,dark);
-box(.24,.014,.27,.006,wood,0,.67,-.15).rotation.x=.6;box(.25,.018,.46,.008,wood,0,.586,.2);
-for(const x of[-.135,.135]){tube([[x,.72,-.27],[x,.6,-.05],[x,.595,.2],[x,.595,.45]],.0065,gold);stitch([[x*1.12,.7,-.27],[x*1.12,.585,-.02],[x*1.12,.582,.45]])}
-function knob(x,y,z,r,h){cyl(r,h,piano,x,y,z);for(let i=0;i<48;i++){const a=i/48*PI*2;box(.0035,h*.75,.0035,.001,gold,x+Math.cos(a)*r,y,z+Math.sin(a)*r).rotation.y=-a}ring(r*.8,.003,gold,x,y+h/2,z).rotation.x=PI/2}
-knob(0,.618,.1,.038,.045);knob(-.08,.605,.23,.017,.022);knob(.08,.605,.23,.017,.022);
-for(const x of[-.06,.06]){cyl(.042,.006,piano,x,.597,.35);ring(.045,.006,gold,x,.601,.35).rotation.x=PI/2}
-for(let i=0;i<6;i++)box(.028,.01,.02,.004,gold,-.095+i*.038,.697,-.185).rotation.x=.6;
-box(.27,.1,.36,.045,boxTan,0,.61,.66);stitch([[-.09,.662,.5],[-.09,.662,.82]]);stitch([[.09,.662,.5],[.09,.662,.82]]);
-
-// seats: quilted centres, bolsters with piping
-function seat(x,z){const g=new T.Group();g.position.set(x,0,z);scene.add(g);
-box(.34,.13,.5,.06,seatQ,0,.4,0,g);for(const s of[-1,1]){box(.12,.19,.53,.058,boxTan,s*.22,.43,0,g);tube([[s*.17,.51,-.25],[s*.17,.525,0],[s*.17,.51,.23]],.006,dark,g)}
-const b=new T.Group();b.position.set(0,.45,.24);b.rotation.x=.18;g.add(b);
-box(.34,.62,.11,.05,seatQ,0,.33,0,b);for(const s of[-1,1]){box(.12,.6,.18,.058,boxTan,s*.215,.32,-.025,b);tube([[s*.165,.04,-.075],[s*.17,.35,-.1],[s*.15,.64,-.06]],.006,dark,b);stitch([[s*.205,.06,-.118],[s*.21,.35,-.118],[s*.195,.58,-.112]],b)}
-box(.24,.18,.11,.052,boxTan,0,.76,0,b);for(const s of[-1,1])cyl(.008,.1,gold,s*.06,.65,0,b)}
-seat(-.47,.82);seat(.47,.82);
-box(1.5,.16,.45,.075,seatQ,0,.38,1.55);box(1.5,.62,.14,.065,seatQ,0,.74,1.82).rotation.x=.15;
-
-// door cards
-for(const s of[-1,1]){const x=s*.94;box(.07,.62,1.8,.03,dark,x,.58,.28);box(.022,.12,1.6,.009,wood,x-s*.042,.81,.22);
-box(.1,.07,.65,.032,boxTan,x-s*.07,.63,.36);stitch([[x-s*.115,.667,.05],[x-s*.115,.667,.68]]);
-tube([[x-s*.05,.73,-.55],[x-s*.056,.735,.2],[x-s*.05,.73,1.05]],.0035,ambient);box(.022,.02,.12,.008,gold,x-s*.058,.82,-.02);
-ring(.11,.008,gold,x-s*.04,.45,-.3).rotation.y=PI/2;for(let r=.02;r<.1;r+=.016)ring(r,.0025,piano,x-s*.04,.45,-.3).rotation.y=PI/2}
-
-const comp=new EffectComposer(ren);comp.renderTarget1.samples=comp.renderTarget2.samples=4;comp.addPass(new RenderPass(scene,cam));comp.addPass(new UnrealBloomPass(new T.Vector2(innerWidth,innerHeight),.22,.3,.92));comp.addPass(new OutputPass());
-const views={drive:[-.43,1.2,.66,0,-.27],cabin:[0,1.45,1.4,0,-.42]};let view=views.drive,yaw=0,pitch=view[4],drag;
-const go=v=>{view=v;yaw=v[3];pitch=v[4]};$('bDrive').onclick=()=>go(views.drive);$('bCabin').onclick=()=>go(views.cabin);
-let th=0;$('bTheme').onclick=()=>{th=(th+1)%3;ambient.color.set([0xff9a3c,0x3c9cff,0xc41f45][th])};
-const el=ren.domElement;el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};el.onpointerup=el.onpointercancel=()=>drag=null;
-el.onpointermove=e=>{if(!drag)return;yaw=T.MathUtils.clamp(drag[2]+(e.clientX-drag[0])*.004,-1.4,1.4);pitch=T.MathUtils.clamp(drag[3]+(e.clientY-drag[1])*.003,-.9,.4)};
-function size(){ren.setSize(innerWidth,innerHeight);comp.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?84:58;cam.updateProjectionMatrix()}
-onresize=size;size();
-const pos=new T.Vector3(...view.slice(0,3)),to=new T.Vector3();
-K.speedo(0,'0','km/h');K.tacho(.1,'N','gear');$('msg').textContent='Drag to look around';
-ren.setAnimationLoop(()=>{pos.lerp(to.set(view[0],view[1],view[2]),.08);cam.position.copy(pos);cam.rotation.set(pitch,yaw,0);comp.render()});
-</script>
 <script type="module">
-// The cluster and wheel are built from the code in cluster.html and wheel.html, so edits there show up here.
-const get=async f=>{const r=await fetch(f,{cache:'no-cache'});if(!r.ok)throw Error(f+' '+r.status);return r.text()};
-function cut(s,a,b){const i=s.indexOf(a),j=s.indexOf(b);if(i<0||j<0)throw Error('missing: '+a);return s.slice(i,j)}
-try{
-const[c,w]=await Promise.all([get('cluster.html'),get('wheel.html')]);
-const code=`
 import * as T from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -117,12 +12,98 @@ import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
-const PI=Math.PI,$=id=>document.getElementById(id),rnd=Math.random;
-function buildCluster(scene){${cut(c,'function tex(','const themes=')}
-return{speedo,tacho,ambient,mapT,m,tex,grain,walnut,leather,wood,gold,piano,thread}}
-function buildWheel(){const tone=()=>{};${cut(w,'/* textures and materials */','/* sound and tapping */')}
-root=new T.Group();taps=[];luxury();return root}
-`+document.getElementById('main').textContent;
-await import(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
-}catch(e){console.error(e);document.getElementById('msg').textContent='Could not load: '+e.message}
+const PI=Math.PI,$=id=>document.getElementById(id);
+const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.toneMapping=T.ACESFilmicToneMapping;ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.prepend(ren.domElement);
+const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.04).texture;
+const cam=new T.PerspectiveCamera(60,1,.02,500);cam.rotation.order='YXZ';
+const sun=new T.DirectionalLight(0xfff1e0,2);sun.position.set(-1.5,3,-2);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-2,right:2,top:2,bottom:-2});sun.shadow.bias=-.0004;sun.shadow.normalBias=.012;
+scene.add(sun,new T.HemisphereLight(0xcfe4ff,0x30343a,.6));
+
+function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return[t,c.getContext('2d')]}
+const[skyT,sk]=canvas(4,256);const sg=sk.createLinearGradient(0,0,0,256);sg.addColorStop(0,'#5f86b8');sg.addColorStop(.5,'#dfe9f2');sg.addColorStop(.52,'#6d7378');sg.addColorStop(1,'#2b2e31');sk.fillStyle=sg;sk.fillRect(0,0,4,256);scene.background=skyT;
+// fine woven fabric height map
+const[weave,wv]=canvas(64,64);wv.fillStyle='#777';wv.fillRect(0,0,64,64);for(let x=0;x<64;x+=4)for(let y=0;y<64;y+=4){wv.fillStyle=(x+y)%8?'#999':'#555';wv.fillRect(x,y,3,3)}
+weave.colorSpace=T.NoColorSpace;weave.wrapS=weave.wrapT=T.RepeatWrapping;weave.repeat.set(24,24);
+
+const P=o=>new T.MeshPhysicalMaterial(o);
+const soft=P({color:0xd9d8d3,roughness:.65,bumpMap:weave,bumpScale:.8,sheen:.4}),shell=P({color:0x262a30,roughness:.6,bumpMap:weave,bumpScale:.5}),
+gloss=P({color:0x050608,roughness:.08,clearcoat:1}),alu=P({color:0xbfc5cc,metalness:1,roughness:.32}),
+glow=new T.MeshBasicMaterial({color:0x5ee6ff,toneMapped:false});
+
+function add(geo,m,x=0,y=0,z=0,p=scene){const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
+const box=(w,h,d,r,m,x,y,z,p)=>add(new RoundedBoxGeometry(w,h,d,6,r),m,x,y,z,p);
+const tube=(pts,r,m,p,closed=false)=>add(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v)),closed),120,r,20,closed),m,0,0,0,p);
+function sweep(pts,width,m){const s=new T.Shape();s.moveTo(...pts[0]);s.splineThru(pts.slice(1).map(p=>new T.Vector2(...p)));
+add(new T.ExtrudeGeometry(s,{depth:width,bevelThickness:.02,bevelSize:.012,bevelSegments:8,curveSegments:48}),m,width/2,0,0).rotation.y=-PI/2}
+
+// open cabin shell with a full glass roof
+box(2,.08,2.8,.03,shell,0,.1,.4);
+for(const s of[-1,1]){tube([[s*.96,.9,-.75],[s*.84,1.36,-.25],[s*.72,1.6,.25]],.035,gloss);tube([[s*.72,1.6,.25],[s*.76,1.62,.9],[s*.8,1.45,1.9]],.035,gloss);
+box(.07,.64,1.9,.033,shell,s*.95,.58,.3);box(.05,.2,1.5,.024,soft,s*.91,.72,.3);box(.08,.05,.7,.022,shell,s*.88,.6,.42);tube([[s*.875,.84,-.6],[s*.885,.84,.3],[s*.875,.84,1.2]],.003,glow)}
+tube([[-.72,1.6,.25],[0,1.65,.18],[.72,1.6,.25]],.03,gloss);
+box(.22,.06,.02,.009,gloss,0,1.48,.2);
+
+// layered floating dashboard with a hidden vent slot
+sweep([[-.8,.9],[-.55,.915],[-.28,.885],[-.27,.865],[-.4,.85],[-.75,.82]],1.84,shell);
+sweep([[-.55,.815],[-.3,.82],[-.255,.775],[-.3,.715],[-.55,.69]],1.84,soft);
+box(1.8,.025,.1,.008,gloss,0,.833,-.38);box(1.78,.004,.006,.002,alu,0,.833,-.325);
+tube([[-.91,.812,-.29],[0,.812,-.285],[.91,.812,-.29]],.0028,glow);
+sweep([[-.65,.69],[-.42,.68],[-.38,.62],[-.45,.55],[-.65,.53]],1.8,shell);
+
+// one curved display from driver to centre
+const bend=(g,k)=>{const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,p.getZ(i)+p.getX(i)**2*k);g.computeVertexNormals();return g};
+const[scr,c]=canvas(2048,440);
+add(bend(new T.BoxGeometry(1.08,.235,.014,64,1,1),.16),gloss,-.16,1.005,-.33);
+add(bend(new T.PlaneGeometry(1.05,.21,64,1),.16),new T.MeshBasicMaterial({map:scr,toneMapped:false}),-.16,1.005,-.321);
+box(.08,.1,.04,.012,alu,-.16,.89,-.37);
+let v=0,gas=false,accent='#5ee6ff';
+function screen(){const t=(s,x,y,f,col='#f4f8fb',w=300)=>{c.font=w+' '+f+'px system-ui';c.textAlign='center';c.fillStyle=col;c.fillText(s,x,y)};
+c.fillStyle='#05080c';c.fillRect(0,0,2048,440);
+t(Math.round(v),430,250,210,'#f4f8fb',200);t('km/h',430,310,36,'#8b9aa8');t('D',130,110,70,accent,600);t('P  R  N',260,108,30,'#56636f');
+c.fillStyle='#1a232d';c.fillRect(210,360,440,10);c.fillStyle=accent;c.fillRect(210,360,440*v/240,10);
+c.strokeStyle='#27323d';c.lineWidth=5;for(const s of[-1,1]){c.beginPath();c.moveTo(1010+s*55,70);c.lineTo(1010+s*250,440);c.stroke()}
+c.fillStyle=accent+'33';c.beginPath();c.moveTo(975,120);c.lineTo(1045,120);c.lineTo(1120,440);c.lineTo(900,440);c.fill();
+c.fillStyle='#e9eef3';c.beginPath();c.roundRect(955,285,110,120,30);c.fill();
+c.fillStyle='#0d141c';c.fillRect(1320,0,728,440);c.strokeStyle='#263644';c.lineWidth=8;for(let i=0;i<9;i++){c.beginPath();c.moveTo(1320,i*62-20);c.lineTo(2048,i*62+60);c.moveTo(1360+i*90,0);c.lineTo(1300+i*90,440);c.stroke()}
+c.strokeStyle=accent;c.lineWidth=14;c.beginPath();c.moveTo(1680,440);c.lineTo(1680,260);c.lineTo(1850,150);c.lineTo(1880,0);c.stroke();
+t(new Date().toTimeString().slice(0,5),1440,70,44);t('Motion Drive',1900,400,34,'#8b9aa8');scr.needsUpdate=true}
+
+// yoke wheel
+const yoke=new T.Group();yoke.position.set(-.4,.79,-.02);yoke.rotation.x=-.3;scene.add(yoke);
+tube([[-.175,.04,0],[-.16,-.09,0],[-.08,-.125,0],[.08,-.125,0],[.16,-.09,0],[.175,.04,0],[.14,.1,0]],.019,shell,yoke);
+tube([[-.175,.04,0],[-.14,.1,0]],.019,shell,yoke);
+for(const s of[-1,1]){box(.11,.036,.018,.008,alu,s*.11,-.012,-.006,yoke);box(.055,.075,.024,.011,gloss,s*.09,-.008,.004,yoke);tube([[s*.077,.01,.018],[s*.103,.01,.018]],.0022,glow,yoke);
+add(new T.CylinderGeometry(.009,.009,.012,32),alu,s*.09,-.024,.018,yoke).rotation.x=PI/2}
+box(.15,.1,.035,.017,soft,0,-.018,0,yoke);box(.035,.004,.004,.001,glow,0,-.018,.019,yoke);
+add(new T.CylinderGeometry(.033,.045,.3,48),gloss,0,-.02,-.16,yoke).rotation.x=PI/2;
+
+// floating console with wireless pads and a crystal drive dial
+box(.3,.05,.82,.022,shell,0,.6,.12);box(.27,.012,.78,.005,gloss,0,.63,.12);
+for(const x of[-.147,.147])tube([[x,.6,-.27],[x,.6,.12],[x,.6,.51]],.0035,glow);
+for(const x of[-.062,.062])box(.11,.008,.19,.003,shell,x,.638,-.14);
+add(new T.CylinderGeometry(.04,.045,.028,64),alu,0,.65,.08);add(new T.CylinderGeometry(.03,.03,.012,8),P({color:0xffffff,roughness:0,transmission:.9,thickness:.03}),0,.67,.08);
+box(.29,.09,.34,.042,soft,0,.67,.54);box(.2,.4,.1,.03,shell,0,.38,-.25);
+
+// sculpted seats: soft ribs inside dark bolsters
+function seat(x){const g=new T.Group();g.position.set(x,0,.82);scene.add(g);
+box(.44,.11,.52,.052,shell,0,.38,0,g);for(let i=0;i<5;i++)box(.3,.07,.094,.034,soft,0,.435,-.2+i*.098,g);
+const b=new T.Group();b.position.set(0,.43,.27);b.rotation.x=.2;g.add(b);
+box(.4,.64,.09,.044,shell,0,.33,.04,b);for(let i=0;i<7;i++)box(.27,.082,.075,.036,soft,0,.07+i*.084,-.01,b);
+for(const s of[-1,1]){box(.09,.54,.15,.044,shell,s*.19,.3,-.01,b);tube([[s*.145,.06,-.05],[s*.15,.35,-.075],[s*.13,.6,-.04]],.003,glow,b)}
+box(.24,.16,.09,.043,soft,0,.73,.02,b)}
+seat(-.46);seat(.46);
+
+const comp=new EffectComposer(ren);comp.renderTarget1.samples=comp.renderTarget2.samples=4;comp.addPass(new RenderPass(scene,cam));comp.addPass(new UnrealBloomPass(new T.Vector2(innerWidth,innerHeight),.3,.35,.95));comp.addPass(new OutputPass());
+const views=[[-.4,1.2,.66,-.24],[0,1.45,1.5,-.4]];let n=0,yaw=0,pitch=views[0][3],drag;
+$('bView').onclick=()=>{n=1-n;yaw=0;pitch=views[n][3];$('bView').textContent=n?'Driver view':'Cabin view'};
+const trims=[[0xd9d8d3,'#5ee6ff'],[0x2f333a,'#ff5a36'],[0xb9a593,'#b7a4ff']];let th=0;
+$('bTheme').onclick=()=>{th=(th+1)%3;soft.color.set(trims[th][0]);accent=trims[th][1];glow.color.set(accent)};
+const g=$('bGas');g.onpointerdown=()=>gas=true;g.onpointerup=g.onpointerleave=g.onpointercancel=()=>gas=false;
+const el=ren.domElement;el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};el.onpointerup=el.onpointercancel=()=>drag=null;
+el.onpointermove=e=>{if(!drag)return;yaw=T.MathUtils.clamp(drag[2]+(e.clientX-drag[0])*.004,-1.4,1.4);pitch=T.MathUtils.clamp(drag[3]+(e.clientY-drag[1])*.003,-.9,.4)};
+function size(){ren.setSize(innerWidth,innerHeight);comp.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?86:58;cam.updateProjectionMatrix()}
+onresize=size;size();
+const pos=new T.Vector3(...views[0].slice(0,3)),to=new T.Vector3(),clock=new T.Clock();
+ren.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);v=T.MathUtils.clamp(v+(gas?45:-14)*dt,0,240);screen();
+pos.lerp(to.fromArray(views[n]),.08);cam.position.copy(pos);cam.rotation.set(pitch,yaw,0);comp.render()});
 </script></body></html>
