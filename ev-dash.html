@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Drive EV dashboard</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(#3a414b,#090a0d);font:14px system-ui;color:#e8eef5}canvas{display:block;touch-action:none}p{position:fixed;bottom:10px;width:100%;text-align:center}</style></head><body>
+<p id="msg">Drag to orbit · pinch to zoom · tap for ambient colour</p>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+const PI=Math.PI,rnd=Math.random,V=(x,y,z=0)=>new T.Vector3(x,y,z);
+const ren=new T.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2.5));ren.toneMapping=T.ACESFilmicToneMapping;ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.prepend(ren.domElement);
+const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.02).texture;
+const cam=new T.PerspectiveCamera(30,1,.01,30),orbit=new OrbitControls(cam,ren.domElement);orbit.enablePan=false;orbit.enableDamping=true;orbit.minDistance=.3;
+const sun=new T.DirectionalLight(0xfff2e6,2.2);sun.position.set(-.8,1.4,1);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-1,right:1,top:.6,bottom:-.6});sun.shadow.bias=-.0002;sun.shadow.normalBias=.003;scene.add(sun);
+
+// pebbled hide height map
+const cv=document.createElement('canvas');cv.width=cv.height=512;const g=cv.getContext('2d');g.fillStyle='#777';g.fillRect(0,0,512,512);
+for(let i=0;i<9000;i++){const x=rnd()*512,y=rnd()*512,r=2+rnd()*4,a=g.createRadialGradient(x,y,0,x,y,r);a.addColorStop(0,'#bbb');a.addColorStop(1,'#77777700');g.fillStyle=a;g.fillRect(x-r,y-r,r*2,r*2)}
+const grain=r=>{const t=new T.CanvasTexture(cv);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(r,r);t.anisotropy=16;return t};
+const P=o=>new T.MeshPhysicalMaterial(o);
+const hide=(color,r)=>P({color,roughness:.55,bumpMap:grain(r),bumpScale:1.4,sheen:.4,sheenColor:0x555c66});
+const dark=hide(0x17191d,9),light=hide(0xb9b6ae,9),gloss=P({color:0x050608,roughness:.06,clearcoat:1}),satin=P({color:0xaeb5bd,metalness:1,roughness:.3}),thread=P({color:0x9fb4c8,roughness:.5}),
+led=new T.MeshBasicMaterial({color:0x5ee6ff,toneMapped:false});
+
+const root=new T.Group();scene.add(root);
+function add(geo,m,x=0,y=0,z=0,p=root){const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
+const box=(w,h,d,r,m,x,y,z,p)=>add(new RoundedBoxGeometry(w,h,d,6,r),m,x,y,z,p);
+const tube=(pts,r,m)=>add(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p=>V(...p))),160,r,12),m);
+// side profile [z,y] swept across the width
+function sweep(pts,w,m){const s=new T.Shape();s.moveTo(...pts[0]);s.splineThru(pts.slice(1).map(p=>new T.Vector2(...p)));
+add(new T.ExtrudeGeometry(s,{depth:w,bevelThickness:.012,bevelSize:.006,bevelSegments:8,curveSegments:48}),m,w/2,0,0).rotation.y=-PI/2}
+function stitch(y,z,x0,x1){const n=Math.floor((x1-x0)/.009),s=new T.InstancedMesh(new T.CapsuleGeometry(.0007,.005,3,6),thread,n),o=new T.Object3D();
+for(let i=0;i<n;i++){o.position.set(x0+(i+.5)*(x1-x0)/n,y,z);o.rotation.z=PI/2-.25;o.updateMatrix();s.setMatrixAt(i,o.matrix)}root.add(s)}
+
+// top pad, stitched mid band, lower roll
+sweep([[-.34,.11],[-.12,.135],[.03,.11],[.045,.09],[.01,.075],[-.3,.05]],1.46,dark);
+sweep([[-.2,.028],[-.02,.032],[.025,0],[0,-.055],[-.2,-.07]],1.44,light);
+sweep([[-.22,-.078],[-.03,-.082],[0,-.11],[-.04,-.165],[-.22,-.18]],1.4,dark);
+stitch(.106,.052,-.71,.71);stitch(.012,.026,-.7,.7);stitch(-.096,-.004,-.68,.68);
+
+// full-width vent slot with fins and two aim joysticks
+box(1.42,.042,.05,.012,gloss,0,.052,-.012);
+for(let x=-.69;x<=.69;x+=.012)box(.0022,.028,.012,.001,satin,x,.052,.01);
+for(const x of[-.34,.34]){box(.05,.012,.02,.005,satin,x,.052,.022);for(let i=-3;i<=3;i++)box(.0015,.013,.002,.0005,gloss,x+i*.005,.052,.033)}
+for(const y of[.076,.029])tube([[-.71,y,.012],[0,y,.018],[.71,y,.012]],.0022,satin);
+tube([[-.715,.022,.022],[0,.022,.03],[.715,.022,.022]],.0024,led);
+
+// driver binnacle with wheel-column collar (wheel and display mount here)
+box(.3,.012,.09,.006,gloss,-.36,.142,-.1);stitch(.149,-.07,-.5,-.22);
+const collar=add(new T.CylinderGeometry(.052,.06,.07,64),gloss,-.36,-.035,.035);collar.rotation.x=PI/2;
+add(new T.TorusGeometry(.053,.0035,16,96),satin,-.36,-.035,.071);add(new T.TorusGeometry(.04,.0014,12,96),led,-.36,-.035,.072);
+
+// centre speaker: drilled aluminium dome
+box(.19,.014,.09,.007,satin,0,.14,-.13);
+const holes=new T.InstancedMesh(new T.CircleGeometry(.0018,10),gloss,32*12),o=new T.Object3D();
+for(let i=0;i<32;i++)for(let j=0;j<12;j++){o.position.set(-.082+i*.0053+(j%2)*.0026,.1475,-.162+j*.0056);o.rotation.x=-PI/2;o.updateMatrix();holes.setMatrixAt(i*12+j,o.matrix)}root.add(holes);
+
+// start button, toggle keys, glovebox seam and latch
+add(new T.TorusGeometry(.017,.0025,16,64),satin,-.18,-.028,.028);const start=add(new T.CylinderGeometry(.014,.014,.008,48),gloss,-.18,-.028,.028);start.rotation.x=PI/2;
+add(new T.TorusGeometry(.0055,.0008,8,32,PI*1.6),led,-.18,-.028,.033).rotation.z=PI*.7;box(.0012,.006,.001,.0004,led,-.18,-.0245,.033);
+box(.22,.028,.012,.006,gloss,0,-.028,.024);for(let i=0;i<6;i++){box(.022,.009,.012,.003,satin,-.08+i*.032,-.03,.033);box(.008,.0016,.001,.0005,led,-.08+i*.032,-.018,.031)}
+tube([[.22,.004,.028],[.22,-.048,.012],[.62,-.048,.012],[.62,.004,.028]],.0012,gloss);box(.06,.008,.006,.003,satin,.42,-.006,.029);
+
+const colours=[0x5ee6ff,0xff5a36,0xb7a4ff,0x7dffb0];let n=0,down;const el=ren.domElement;
+el.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+el.addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<8){n=(n+1)%4;led.color.set(colours[n])}});
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;const d=Math.max(1.5,2.9/cam.aspect);cam.position.set(-d*.15,d*.2,d*.97);cam.updateProjectionMatrix()}onresize=size;size();
+ren.setAnimationLoop(()=>{orbit.update();ren.render(scene,cam)});
+</script></body></html>
