@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Drive hands</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(#3a414b,#090a0d);font:14px system-ui;color:#e8eef5}canvas{display:block;touch-action:none}
+div{position:fixed;left:8px;right:8px;bottom:12px;text-align:center}button{padding:10px 14px;border-radius:10px;border:0;background:#222a35;color:inherit;margin:2px}</style></head><body>
+<div><p>Top: male · bottom: female · drag to turn</p><button data-c="0">Open</button><button data-c=".35">Relaxed</button><button data-c="1">Grip</button><button id="tone">Skin tone</button></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+// hands: start
+// Right hand, metres. Wrist at origin, fingers +y, palm faces +z. curl: 0 open, 1 grip.
+function buildHand(T,{female=false,curl=.35,tone=0xc98e6d}={}){
+const s=female?.9:1,th=female?.84:1,caps=[[],[],[],[],[],[]],nails=[],tips=[];
+const cap=(g,a,b,ra,rb,flat=1)=>caps[g].push([...a,b[0]-a[0],b[1]-a[1],b[2]-a[2],ra,rb,flat]);
+const nail=(a,b,r,n)=>nails.push({a,b,r,n});
+// palm (group 0): wrist and forearm, metacarpals, thumb mound
+cap(0,[0,-.075*s,0],[0,.005,0],.029*th,.025*th,1.25);
+// x of knuckle, y of knuckle, bone lengths, radius, splay
+[[.028,.09,[.038,.025,.022],.0105,.09],[.009,.095,[.043,.029,.023],.0108,.02],[-.01,.091,[.04,.027,.023],.0102,-.05],[-.028,.081,[.032,.021,.021],.0092,-.13]].forEach(([x,y,len,r,splay],f)=>{
+let p=[x*s,y*s,0],ang=0;r*=th;cap(0,[x*.55*s,.008,0],p,.018*th,r*1.15,1.5);
+len.forEach((l,j)=>{ang+=curl*[1.1,1.35,.8][j]+.05;const d=[Math.sin(splay)*Math.cos(ang),Math.cos(splay)*Math.cos(ang),Math.sin(ang)];
+const q=p.map((v,i)=>v+d[i]*l*s),ra=r*(1-j*.1),rb=r*(.9-j*.1);cap(f+1,p,q,ra,rb);
+if(j===2){nail(p,q,rb,[0,Math.sin(ang),-Math.cos(ang)]);tips.push(q)}p=q})});
+const mix=(a,b)=>a.map((v,i)=>(v+(b[i]-v)*curl)*s);
+const t0=[.018*s,.016*s,.006],t1=mix([.047,.046,.012],[.043,.047,.024]),t2=mix([.064,.072,.016],[.038,.071,.046]),t3=mix([.074,.094,.018],[.022,.083,.058]);
+cap(0,t0,t1,.02*th,.0145*th,1.2);cap(5,t1,t2,.0135*th,.0115*th);cap(5,t2,t3,.0115*th,.0095*th);nail(t2,t3,.0095*th,[.8,0,-.6]);tips.push(t3);
+// signed distance: smooth blend within a finger, then each finger into the palm (so fingers never web)
+const smin=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*.25};
+const seg=(c,x,y,z)=>{const[ax,ay,az,bx,by,bz,ra,rb,fl]=c,px=x-ax,py=y-ay,pz=(z-az)*fl,cz=bz*fl;
+const h=Math.max(0,Math.min(1,(px*bx+py*by+pz*cz)/(bx*bx+by*by+cz*cz)));return(Math.hypot(px-bx*h,py-by*h,pz-cz*h)-ra-(rb-ra)*h)/(1+(fl-1)*.5)};
+const sdf=(x,y,z)=>{let palm=1;for(const c of caps[0])palm=smin(palm,seg(c,x,y,z),.014);let fin=1;
+for(let g=1;g<6;g++){let d=1;for(const c of caps[g])d=smin(d,seg(c,x,y,z),.004);fin=Math.min(fin,d)}return smin(palm,fin,.009)};
+// surface nets mesher
+const h=.0028,lo=[-.075,-.11,-.045],n=[60,112,54],[nx,ny]=n,F=new Float32Array(nx*ny*n[2]),V=new Int32Array(F.length).fill(-1),stride=[1,nx,nx*ny];
+for(let k=0,i=0;k<n[2];k++)for(let j=0;j<ny;j++)for(let l=0;l<nx;l++,i++)F[i]=sdf(lo[0]+l*h,lo[1]+j*h,lo[2]+k*h);
+const pos=[],nor=[],col=[],idx=[],base=new T.Color(tone),warm=base.clone().multiply(new T.Color(1,.72,.7)),c=new T.Color();
+for(let k=0;k<n[2]-1;k++)for(let j=0;j<ny-1;j++)for(let l=0;l<nx-1;l++){const i=l+j*nx+k*nx*ny,sum=[0,0,0];let count=0;
+for(let a=0;a<8;a++)for(let e=0;e<3;e++){if(a>>e&1)continue;const p=i+(a&1)+(a>>1&1)*nx+(a>>2)*nx*ny,q=p+stride[e];if(F[p]<0===F[q]<0)continue;
+const t=F[p]/(F[p]-F[q]);for(let m=0;m<3;m++)sum[m]+=(a>>m&1)+(m===e?t:0);count++}
+if(!count)continue;const v=[l,j,k].map((g,m)=>lo[m]+(g+sum[m]/count)*h),d=.001;V[i]=pos.length/3;pos.push(...v);
+const g=[0,1,2].map(m=>{const a=[...v],b=[...v];a[m]+=d;b[m]-=d;return sdf(...a)-sdf(...b)}),len=Math.hypot(...g)||1;nor.push(...g.map(x=>x/len));
+const flush=Math.max(0,...tips.map(t=>1-Math.hypot(v[0]-t[0],v[1]-t[1],v[2]-t[2])/.024));c.copy(base).lerp(warm,flush*.8);col.push(c.r,c.g,c.b)}
+const tri=(a,b,d)=>{const P=m=>new T.Vector3().fromArray(pos,m*3),f=P(b).sub(P(a)).cross(P(d).sub(P(a)));idx.push(a,...(f.dot(new T.Vector3().fromArray(nor,a*3))<0?[d,b]:[b,d]))};
+for(let k=1;k<n[2]-1;k++)for(let j=1;j<ny-1;j++)for(let l=1;l<nx-1;l++){const i=l+j*nx+k*nx*ny;for(let e=0;e<3;e++){if(F[i]<0===F[i+stride[e]]<0)continue;
+const u=stride[(e+1)%3],w=stride[(e+2)%3],q=[V[i],V[i-u],V[i-u-w],V[i-w]];if(q.includes(-1))continue;tri(q[0],q[1],q[2]);tri(q[0],q[2],q[3])}}
+const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('normal',new T.Float32BufferAttribute(nor,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3));geo.setIndex(idx);
+const hand=new T.Group(),skin=new T.MeshPhysicalMaterial({vertexColors:true,roughness:.55,sheen:.3,sheenColor:0xff9a80});hand.add(new T.Mesh(geo,skin));
+const polish=new T.MeshPhysicalMaterial({color:female?0xb8485a:0xd39a86,roughness:.2,clearcoat:1});
+for(const{a,b,r,n:out}of nails){const A=new T.Vector3(...a),y=new T.Vector3(...b).sub(A),len=y.length();y.normalize();
+const z=new T.Vector3(...out).projectOnPlane(y).normalize(),m=new T.Mesh(new T.SphereGeometry(1,20,14),polish);
+m.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(y.clone().cross(z),y,z));m.scale.set(r*.66,len*(female?.46:.34),r*.28);
+m.position.copy(A).addScaledVector(y,len*(female?.74:.66)).addScaledVector(z,r*.82);hand.add(m)}
+return hand}
+// hands: end
+const ren=new T.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.toneMapping=T.ACESFilmicToneMapping;document.body.prepend(ren.domElement);
+const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.04).texture;
+const sun=new T.DirectionalLight(0xfff0e0,1.5);sun.position.set(-1,1,1);scene.add(sun);
+const cam=new T.PerspectiveCamera(30,1,.01,10),orbit=new OrbitControls(cam,ren.domElement);orbit.enablePan=false;
+const tones=[0xc98e6d,0xe8b99a,0x8d5a3c,0x4a2c1d],all=new T.Group();scene.add(all);let curl=.35,n=0;
+function make(){for(const h of all.children)h.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});all.clear();
+for(const female of[false,true]){const right=buildHand(T,{female,curl,tone:tones[n]}),left=right.clone();left.scale.x=-1;
+const y=female?-.2:.07;right.position.set(-.095,y,0);left.position.set(.095,y,0);all.add(right,left)}}
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{curl=+b.dataset.c;make()});document.getElementById("tone").onclick=()=>{n=(n+1)%tones.length;make()};
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();cam.position.set(0,0,Math.max(1,.75/cam.aspect))}onresize=size;size();make();
+ren.setAnimationLoop(()=>ren.render(scene,cam));
+</script></body></html>
