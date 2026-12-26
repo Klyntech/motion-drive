@@ -1,62 +1,135 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Motion Drive wheel</title>
-<style>html,body{margin:0;height:100%;overflow:hidden;background:#15181d;font:14px system-ui;color:#dde}canvas{display:block}
-#ui{position:fixed;left:14px;right:14px;bottom:18px;display:flex;gap:12px;align-items:center}input{flex:1}button{padding:12px;border-radius:10px;border:0;background:#cfe3ff}</style></head><body>
-<div id="ui">Turn<input id="turn" type="range" min="-2" max="2" step=".01" value="0"><button id="save">Save .glb</button></div>
+<title>Motion Drive wheels</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(#2a313b,#0b0d10);font:14px system-ui;color:#dde}canvas{display:block;touch-action:none}
+.bar{position:fixed;left:14px;right:14px;display:flex;gap:10px;align-items:center;justify-content:center}input{flex:1}button{padding:11px 18px;border-radius:10px;border:0;background:#222a35;color:#dde}button.on{background:#cfe3ff;color:#111}</style></head><body>
+<div class="bar" style="top:14px"><button id="bF" class="on">F1</button><button id="bL">Luxury</button></div>
+<div class="bar" style="bottom:66px" id="msg">Tap any button, paddle or dial</div>
+<div class="bar" style="bottom:14px">Turn<input id="turn" type="range" min="-2" max="2" step=".01" value="0"><button id="save">Save .glb</button></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
-const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.toneMapping=T.ACESFilmicToneMapping;document.body.prepend(ren.domElement);
+const $=s=>document.querySelector(s),PI=Math.PI;
+const ren=new T.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.toneMapping=T.ACESFilmicToneMapping;document.body.prepend(ren.domElement);
 const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.04).texture;
-const cam=new T.PerspectiveCamera(35,1,.01,10);new OrbitControls(cam,ren.domElement);
+const cam=new T.PerspectiveCamera(35,1,.01,10);new OrbitControls(cam,ren.domElement).enablePan=false;
 const sun=new T.DirectionalLight(0xffffff,2);sun.position.set(-1,2,2);scene.add(sun);
 
-// leather grain normal map
-function grain(rx,ry){const n=256,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.fillStyle='rgb(128,128,255)';g.fillRect(0,0,n,n);
-for(let i=0;i<5000;i++){const x=Math.random()*n,y=Math.random()*n,r=1+Math.random()*2.5,a=g.createLinearGradient(x-r,y-r,x+r,y+r);a.addColorStop(0,'rgb(90,166,240)');a.addColorStop(1,'rgb(166,90,240)');g.fillStyle=a;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
-const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);return t}
+/* textures and materials */
+function canvas(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));const t=new T.CanvasTexture(c);return t}
+const noise=(rx,ry,paint)=>{const t=canvas(256,256,paint);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);return t};
+const grain=(rx,ry)=>noise(rx,ry,g=>{g.fillStyle='rgb(128,128,255)';g.fillRect(0,0,256,256);for(let i=0;i<5000;i++){const x=Math.random()*256,y=Math.random()*256,r=1+Math.random()*2.5,a=g.createLinearGradient(x-r,y-r,x+r,y+r);a.addColorStop(0,'rgb(90,166,240)');a.addColorStop(1,'rgb(166,90,240)');g.fillStyle=a;g.beginPath();g.arc(x,y,r,0,7);g.fill()}});
+const wood=noise(6,1,g=>{g.fillStyle='#4a2612';g.fillRect(0,0,256,256);for(let i=0;i<90;i++){g.strokeStyle=`rgba(${Math.random()<.5?'20,8,2':'150,90,45'},.45)`;g.lineWidth=1+Math.random()*4;const y=Math.random()*256;g.beginPath();g.moveTo(0,y);g.bezierCurveTo(80,y+20,170,y-20,256,y);g.stroke()}});
+const carbon=noise(14,14,g=>{for(let x=0;x<8;x++)for(let y=0;y<8;y++){g.fillStyle=(x+y)%4<2?'#24272c':'#0c0d0f';g.fillRect(x*32,y*32,32,32)}});
+wood.colorSpace=carbon.colorSpace=T.SRGBColorSpace;
 const P=o=>new T.MeshPhysicalMaterial(o);
-const leather=P({color:0x121316,roughness:.55,normalMap:grain(24,2),clearcoat:.15,name:'Leather'}),
-grip=P({color:0x0c0d0f,roughness:.8,normalMap:grain(10,3),name:'Grip'}),
-pad=P({color:0x141518,roughness:.6,normalMap:grain(9,9),name:'Pad'}),
-metal=P({color:0xbfc4ca,metalness:1,roughness:.28,name:'Aluminium'}),
-piano=P({color:0x050506,roughness:.12,clearcoat:1,name:'Piano'}),
-thread=P({color:0xb9a58a,roughness:.7,name:'Stitch'});
+const leather=P({color:0x15161a,roughness:.55,normalMap:grain(20,2),clearcoat:.15}),suede=P({color:0x101113,roughness:.95,normalMap:grain(8,4)}),
+metal=P({color:0xc4c9cf,metalness:1,roughness:.25}),piano=P({color:0x050506,roughness:.1,clearcoat:1}),woodM=P({map:wood,roughness:.25,clearcoat:1}),carbonM=P({map:carbon,roughness:.3,clearcoat:1}),thread=P({color:0xc9b08a,roughness:.7});
 
-const wheel=new T.Group();wheel.name='Steering_Wheel';scene.add(wheel);
-function add(geo,m,x=0,y=0,z=0,name){const o=new T.Mesh(geo,m);o.position.set(x,y,z);if(name)o.name=name;wheel.add(o);return o}
-// rim: flat-bottomed circle
-const pts=[];for(let i=0;i<64;i++){const a=i/64*Math.PI*2;pts.push(new T.Vector3(Math.cos(a)*.185,Math.max(Math.sin(a)*.185,-.148),0))}
-const rim=new T.CatmullRomCurve3(pts,true);
-add(new T.TubeGeometry(rim,240,.0165,32,true),leather,0,0,0,'Rim');
-for(const[a,b]of[[.02,.11],[.39,.48]]){const sub=new T.CatmullRomCurve3([...Array(20)].map((_,i)=>rim.getPointAt(a+(b-a)*i/19)));add(new T.TubeGeometry(sub,60,.0185,32),grip);
-for(const p of[sub.getPoint(0),sub.getPoint(1)])add(new T.SphereGeometry(.0172,24,16),grip,p.x,p.y,p.z)}
-const st=new T.BoxGeometry(.0052,.0011,.0011);
-for(let i=0;i<170;i++){const t=i/170,p=rim.getPointAt(t),d=rim.getTangentAt(t),inward=new T.Vector3(-d.y,d.x,0);
-for(const s of[-1,1]){const q=p.clone().addScaledVector(inward,.0165*.72).add(new T.Vector3(s*0,0,.0118+s*.0006)).addScaledVector(inward,s*.0014);
-add(st,thread,q.x,q.y,q.z).rotation.z=Math.atan2(d.y,d.x)+s*.45}}
-add(new T.TorusGeometry(.0172,.0022,12,32),metal,0,.185,0,'Marker').rotation.y=Math.PI/2;
-// extruded parts
-const shape=p=>{const s=new T.Shape();s.moveTo(...p[0]);for(let i=1;i<p.length;i++)s.quadraticCurveTo(...p[i]);return s};
-const solid=(s,d,b)=>new T.ExtrudeGeometry(s,{depth:d,bevelThickness:b,bevelSize:b,bevelSegments:5,curveSegments:32});
-for(const m of[-1,1]){const X=v=>v*m;
-add(solid(shape([[X(.04),.035],[X(.11),.045,X(.172),.04],[X(.18),.012,X(.17),-.018],[X(.11),-.02,X(.045),-.04],[X(.03),0,X(.04),.035]]),.008,.004),metal,0,0,-.008,'Spoke');
-add(solid(shape([[X(.082),.028],[X(.115),.035,X(.148),.028],[X(.156),.008,X(.146),-.008],[X(.115),-.006,X(.085),-.016],[X(.076),.006,X(.082),.028]]),.006,.003),piano,0,0,.006,'Buttons');
-for(let i=0;i<3;i++){const x=X(.096+i*.018);add(new T.CylinderGeometry(.0055,.0055,.004,24),metal,x,.013,.016).rotation.x=Math.PI/2;add(new T.CircleGeometry(.0038,24),piano,x,.013,.0182)}
-const roll=add(new T.CylinderGeometry(.008,.008,.012,32),metal,X(.068),-.002,.014);roll.rotation.z=Math.PI/2;
-add(solid(shape([[X(.09),.055],[X(.13),.072,X(.155),.05],[X(.17),.01,X(.15),-.03],[X(.12),-.01,X(.1),.01],[X(.085),.035,X(.09),.055]]),.004,.002),metal,0,0,-.045,'Paddle');
-add(solid(shape([[X(.012),-.045],[X(.035),-.05,X(.052),-.04],[X(.036),-.1,X(.034),-.148],[X(.026),-.152,X(.018),-.148],[X(.02),-.09,X(.012),-.045]]),.006,.003),metal,0,0,-.008,'Lower_Spoke')}
-add(solid(shape([[-.07,.045],[0,.07,.07,.045],[.085,.012,.055,-.04],[.035,-.072,0,-.072],[-.035,-.072,-.055,-.04],[-.085,.012,-.07,.045]]),.012,.012),pad,0,0,.002,'Hub_Pad');
-add(new T.TorusGeometry(.022,.0024,16,48),metal,0,0,.0275,'Emblem');
-{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle='#08090b';g.fillRect(0,0,128,128);g.fillStyle='#e8edf2';g.font='600 52px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText('MD',64,66);
-const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;add(new T.CircleGeometry(.0205,48),P({map:t,roughness:.15,clearcoat:1}),0,0,.0268)}
-add(new T.CylinderGeometry(.032,.04,.09,32),piano,0,0,-.06,'Column').rotation.x=Math.PI/2;
+/* helpers */
+let root,taps=[];
+function add(geo,m,x=0,y=0,z=0,p=root){const o=new T.Mesh(geo,m);o.position.set(x,y,z);p.add(o);return o}
+const shape=pts=>{const s=new T.Shape();s.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)s.quadraticCurveTo(...pts[i]);return s};
+const solid=(pts,d,b)=>new T.ExtrudeGeometry(shape(pts),{depth:d,bevelThickness:b,bevelSize:b,bevelSegments:5,curveSegments:32});
+const label=(text,w,h,color='#fff')=>new T.MeshBasicMaterial({transparent:true,map:canvas(256,256*h/w,g=>{g.fillStyle=color;let f=110;g.font=`700 ${f}px system-ui`;f=Math.min(f,f*230/g.measureText(text).width,256*h/w*.8);g.font=`700 ${f}px system-ui`;g.textAlign='center';g.textBaseline='middle';g.fillText(text,128,128*h/w)})});
+function button(x,y,z,color,text,name,fn,r=.011){
+add(new T.TorusGeometry(r*1.18,r*.18,12,32),metal,x,y,z);
+const g=new T.Group();g.position.set(x,y,z);root.add(g);
+const m=P({color,roughness:.3,clearcoat:1,emissive:color,emissiveIntensity:.08});
+add(new T.CylinderGeometry(r,r*1.05,.008,32),m,0,0,.003,g).rotation.x=PI/2;
+add(new T.PlaneGeometry(r*1.7,r*1.7),label(text,1,1,color>0xbbbbbb?'#111':'#fff'),0,0,.0072,g);
+g.userData={name,fn,z,m,press:0,latch:false};taps.push(g);return g}
+function dial(x,y,z,color,name,vals){const g=new T.Group();g.position.set(x,y,z);root.add(g);
+add(new T.CylinderGeometry(.015,.017,.014,12),metal,0,0,.005,g).rotation.x=PI/2;
+add(new T.CylinderGeometry(.011,.011,.004,32),P({color,roughness:.3}),0,0,.013,g).rotation.x=PI/2;
+add(new T.BoxGeometry(.003,.012,.003),piano,0,.006,.016,g);
+let i=0;g.userData={press:0,fn:()=>{i=(i+1)%vals.length;g.rotation.z-=PI/4;return name+' '+vals[i]}};taps.push(g)}
+function paddle(s,name,fn){const g=new T.Group();root.add(g);
+add(solid([[s*.075,.055],[s*.12,.075,s*.15,.05],[s*.175,.005,s*.15,-.04],[s*.12,-.02,s*.095,0],[s*.07,.03,s*.075,.055]],.004,.002),carbonM,0,0,-.04,g);
+g.userData={name,fn,press:0,tilt:s};taps.push(g)}
+function stitches(curve,r,n){const geo=new T.BoxGeometry(.005,.0011,.0011);for(let i=0;i<n;i++){const p=curve.getPointAt(i/n),d=curve.getTangentAt(i/n),a=Math.atan2(d.y,d.x);for(const s of[-1,1])add(geo,thread,p.x-d.y*r*.7+d.y*s*.0014,p.y+d.x*r*.7-d.x*s*.0014,r*.73).rotation.z=a+s*.45}}
 
-document.querySelector('#save').onclick=()=>new GLTFExporter().parse(wheel,buf=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf]));a.download='steering-wheel.glb';a.click()},console.error,{binary:true});
-function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.position.set(0,.05,Math.max(.75,.65/cam.aspect));cam.lookAt(0,0,0);cam.updateProjectionMatrix()}
-onresize=size;size();
-ren.setAnimationLoop(()=>{wheel.rotation.z=-document.querySelector('#turn').value;ren.render(scene,cam)});
+/* state and F1 screen */
+const S={gear:1,rpm:0,drs:false,pit:false,mode:'RACE',flash:''};let screen,leds=[];
+const sc=document.createElement('canvas');sc.width=512;sc.height=300;const sg=sc.getContext('2d');
+function paintScreen(){const t=(s,x,y,f,c='#fff')=>{sg.font=`700 ${f}px system-ui`;sg.textAlign='center';sg.fillStyle=c;sg.fillText(s,x,y)};
+sg.fillStyle='#03070c';sg.fillRect(0,0,512,300);
+t(S.gear||'N',256,200,170,'#ffe14d');t(Math.round(S.gear?S.rpm*(S.pit?80:45+S.gear*36):0),90,110,64);t('KM/H',90,140,24,'#8ab');
+t(Math.round(4000+S.rpm*8000),422,110,54);t('RPM',422,140,24,'#8ab');
+t('DRS',90,240,48,S.drs?'#3f8':'#345');t(S.pit?'PIT LIMIT':S.mode,422,240,40,S.pit?'#ff5':'#4cf');t(S.flash,256,282,30,'#f9a');screen.needsUpdate=true}
+
+function f1(){
+add(solid([[-.12,.075],[0,.085,.12,.075],[.145,.07,.14,.03],[.13,-.02,.11,-.075],[.08,-.095,.04,-.085],[0,-.075,-.04,-.085],[-.08,-.095,-.11,-.075],[-.13,-.02,-.14,.03],[-.145,.07,-.12,.075]],.018,.006),carbonM,0,0,-.026);
+for(const s of[-1,1]){const c=new T.CatmullRomCurve3([[.11,.078],[.165,.06],[.172,-.005],[.158,-.07],[.11,-.088]].map(([x,y])=>new T.Vector3(s*x,y,0)));
+add(new T.TubeGeometry(c,80,.021,32),suede);for(const k of[0,1]){const p=c.getPoint(k);add(new T.SphereGeometry(.021,24,16),suede,p.x,p.y)}stitches(c,.021,45)}
+add(new T.BoxGeometry(.132,.082,.006),piano,0,.02,0);
+screen=new T.CanvasTexture(sc);screen.colorSpace=T.SRGBColorSpace;add(new T.PlaneGeometry(.12,.07),new T.MeshBasicMaterial({map:screen,toneMapped:false}),0,.02,.0035);
+leds=[...Array(15)].map((_,i)=>add(new T.SphereGeometry(.0034,16,8),new T.MeshBasicMaterial({color:0x111111,toneMapped:false}),(i-7)*.0095,.072,0));
+const flash=m=>()=>{S.flash=m;setTimeout(()=>S.flash='',1500);return m};
+button(-.088,.052,0,0x18a04a,'N','Neutral',()=>{S.gear=0;return'Neutral'});
+button(.088,.052,0,0xd32b22,'PIT','Pit limiter',b=>{S.pit=b.latch=!b.latch;return'Pit limiter '+(S.pit?'on':'off')});
+button(-.092,.018,0,0xe8b90c,'RAD','Radio',flash('RADIO: BOX, BOX'));
+button(.092,.018,0,0x1c63d6,'DRS','DRS',b=>{S.drs=b.latch=!b.latch;return'DRS '+(S.drs?'open':'closed')});
+button(-.085,-.016,0,0x8b2bd0,'OT','Overtake',flash('OVERTAKE'));
+button(.085,-.016,0,0xe8e8e8,'DRK','Drink',flash('DRINK'));
+dial(-.06,-.055,0,0xd32b22,'Brake balance',[56,57,58,55]);
+dial(0,-.052,0,0xe8b90c,'Mode',['RACE','QUALI','WET','SAVE']);
+dial(.06,-.055,0,0x1c63d6,'Engine',[1,2,3,4]);
+paddle(-1,'Downshift',()=>{S.gear=Math.max(1,S.gear-1);S.rpm=.9;return'Gear '+S.gear});
+paddle(1,'Upshift',()=>{S.gear=Math.min(8,S.gear+1);S.rpm=.3;return'Gear '+S.gear});
+add(new T.PlaneGeometry(.07,.012),label('MOTION DRIVE',7,1.2),0,-.033,.001)}
+
+let warm;
+function luxury(){
+const rim=new T.CatmullRomCurve3([...Array(48)].map((_,i)=>{const a=i/48*PI*2;return new T.Vector3(Math.cos(a)*.188,Math.sin(a)*.188,0)}),true);
+warm=leather.clone();warm.emissive.set(0xff5a1a);warm.emissiveIntensity=0;
+add(new T.TubeGeometry(rim,240,.0172,40,true),warm);stitches(rim,.0172,170);
+for(const a of[PI/2,-PI/2]){const arc=new T.CatmullRomCurve3([...Array(16)].map((_,i)=>{const t=a-.55+i*1.1/15;return new T.Vector3(Math.cos(t)*.188,Math.sin(t)*.188,0)}));
+add(new T.TubeGeometry(arc,60,.0183,40),woodM);for(const k of[0,1]){const p=arc.getPoint(k);add(new T.TorusGeometry(.0176,.0018,12,40),metal,p.x,p.y).rotation.set(PI/2,0,Math.atan2(p.y,p.x)-PI/2,'ZXY')}}
+for(const s of[-1,1]){const X=v=>v*s;
+add(solid([[X(.05),.035],[X(.11),.02,X(.17),.028],[X(.182),0,X(.17),-.03],[X(.11),-.025,X(.055),-.05],[X(.04),0,X(.05),.035]],.01,.006),piano,0,0,-.014);
+add(solid([[X(.07),-.042],[X(.11),-.028,X(.168),-.034],[X(.17),-.04,X(.165),-.046],[X(.11),-.042,X(.07),-.055],[X(.066),-.048,X(.07),-.042]],.004,.002),metal,0,0,-.008);
+add(solid([[X(.02),-.06],[X(.035),-.08,X(.042),-.175],[X(.032),-.18,X(.022),-.175],[X(.018),-.1,X(.006),-.07],[X(.01),-.062,X(.02),-.06]],.006,.003),metal,0,0,-.012)}
+add(solid([[-.072,.048],[0,.075,.072,.048],[.09,.01,.055,-.045],[.035,-.078,0,-.078],[-.035,-.078,-.055,-.045],[-.09,.01,-.072,.048]],.014,.014),leather,0,0,-.004);
+const horn=new T.Group();root.add(horn);add(new T.CircleGeometry(.027,48),piano,0,0,.0255,horn);add(new T.PlaneGeometry(.036,.024),label('MD',3,2),0,0,.026,horn);
+add(new T.TorusGeometry(.029,.0026,16,64),metal,0,0,.025);horn.userData={press:0,z:0,fn:()=>{tone(392,.45,'sawtooth');return'Horn'}};taps.push(horn);
+let vol=5;const k=0x1b1e24,b=(x,y,t,n,f)=>button(x,y,.006,k,t,n,f,.0095);
+b(-.105,.008,'＋','Volume up',()=>'Volume '+(vol=Math.min(10,vol+1)));
+b(-.105,-.017,'－','Volume down',()=>'Volume '+(vol=Math.max(0,vol-1)));
+b(-.13,-.004,'⏭','Next track',()=>'Next track');
+b(-.082,-.004,'📞','Phone',o=>(o.latch=!o.latch)?'Calling…':'Call ended');
+b(.082,-.004,'🎙','Voice',()=>'Listening…');
+b(.105,.008,'SET','Cruise',o=>(o.latch=!o.latch)?'Cruise control on':'Cruise control off');
+b(.105,-.017,'♨','Heated wheel',o=>{o.latch=!o.latch;warm.emissiveIntensity=o.latch?.12:0;return'Wheel heating '+(o.latch?'on':'off')});
+b(.13,-.004,'★','Favourite',()=>'Favourite saved');
+paddle(-1,'Downshift',()=>'Gear down');paddle(1,'Upshift',()=>'Gear up');
+add(new T.CylinderGeometry(.034,.042,.09,32),piano,0,0,-.065).rotation.x=PI/2}
+
+/* sound and tapping */
+let ac;
+function tone(f,d,type='square',v=.05){ac||=new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
+const ray=new T.Raycaster();let down;
+ren.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+ren.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>10)return;
+ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);
+const hit=ray.intersectObject(root,true)[0];let o=hit&&hit.object;while(o&&!o.userData.fn)o=o.parent;if(!o)return;
+o.userData.press=1;tone(o.userData.tilt?180:1200,.05);navigator.vibrate?.(15);$('#msg').textContent=o.userData.fn(o.userData)});
+
+function show(isF1){if(root)scene.remove(root);root=new T.Group();root.name='Steering_Wheel';scene.add(root);taps=[];leds=[];screen=null;(isF1?f1:luxury)();
+$('#bF').className=isF1?'on':'';$('#bL').className=isF1?'':'on';size()}
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;const w=$('#bF').className?.66:.74;cam.position.set(0,.03,Math.max(.7,w/cam.aspect));cam.lookAt(0,0,0);cam.updateProjectionMatrix()}
+$('#bF').onclick=()=>show(true);$('#bL').onclick=()=>show(false);onresize=size;
+$('#save').onclick=()=>new GLTFExporter().parse(root,buf=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf]));a.download='steering-wheel.glb';a.click()},console.error,{binary:true});
+show(true);
+const clock=new T.Clock();
+ren.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);
+root.rotation.z=-$('#turn').value;
+for(const o of taps){const u=o.userData;u.press=Math.max(0,u.press-dt*5);
+if(u.tilt)o.position.z=-u.press*.01;else if(u.z!==undefined)o.position.z=u.z-u.press*.005;
+if(u.m)u.m.emissiveIntensity=u.press*1.2+(u.latch?.9:.08)}
+if(screen){S.rpm+=dt*(S.gear?.35:0);if(S.rpm>1)S.rpm=.55;paintScreen();
+leds.forEach((l,i)=>l.material.color.set(i/15<S.rpm?(i<5?0x22ff66:i<10?0xff2a1f:0x3a6bff):0x14161a))}
+ren.render(scene,cam)});
 </script></body></html>
