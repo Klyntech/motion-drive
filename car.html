@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Drive full car</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#090a0d;font:14px system-ui;color:#e8eef5}canvas{display:block;touch-action:none}
+div{position:fixed;left:14px;right:14px;bottom:10px;text-align:center}p{margin:6px;text-shadow:0 1px 4px #000}button{padding:9px 14px;border-radius:10px;border:0;background:#222a35cc;color:inherit;margin:0 3px}</style></head><body>
+<div><p id="msg">Loading the car…</p><button id="reset">Reset view</button><button id="ar">AR off</button><button id="fit" hidden></button></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+// Built from ev-interior.html, ev-dashboard.html (which loads ev-hud.html) and ev-wheel.html, so edits there show up here.
+import * as T from 'three';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {Reflector} from 'three/addons/objects/Reflector.js';
+const $=id=>document.getElementById(id),PI=Math.PI,AF=Object.getPrototypeOf(async()=>{}).constructor;
+const get=async f=>{const r=await fetch(f,{cache:'no-cache'});if(!r.ok)throw Error(f+' '+r.status);return r.text()};
+function cut(s,a,b){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('missing: '+(i<0?a:b));return s.slice(i,j)}
+try{
+const[inside,dashSrc,wheelSrc]=await Promise.all(['ev-interior.html','ev-dashboard.html','ev-wheel.html'].map(get));
+const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.toneMapping=T.ACESFilmicToneMapping;ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.prepend(ren.domElement);
+const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.03).texture;
+
+// cabin, mirrors and AR head-up display
+const cabin=await new AF('T','scene','RoundedBoxGeometry','Reflector',
+cut(inside,'const PI=','const ren=')+cut(inside,'function tex(','const cam=')+';return{CX,eye,drawAR}')(T,scene,RoundedBoxGeometry,Reflector);
+
+// dashboard, its screens and the TV
+const car=new T.Group();scene.add(car);
+const D=await new AF('T','scene','RoundedBoxGeometry',
+cut(dashSrc,'const PI=','const ren=')+cut(dashSrc,'const P=o=>','const guide=')+';return{CX,dash,screens,tv}')(T,car,RoundedBoxGeometry);
+// widen the dash slightly to the cabin's fit box and line up the two centres
+const k=1.04;D.dash.scale.x=k;D.dash.position.x=D.CX*(1-k);car.position.x=cabin.CX-D.CX;
+
+// steering wheel, on the driver's centre line
+const W=await new AF('T','scene','PI','RoundedBoxGeometry',
+'const V=(x,y,z=0)=>new T.Vector3(x,y,z),rnd=Math.random;'+cut(wheelSrc,'function canvas(','let ac;function click')+';return{root,taps,show}')(T,scene,PI,RoundedBoxGeometry);
+W.root.position.y=-.006;
+
+const tv=D.tv,S=tv?tv.S:{park:true,temp:21,route:.2,song:0,batt:68,play:false};
+function control(n){if(n==='Media'){if(S.tab===1)S.play=!S.play;S.tab=1}if(n==='Camera')S.tab=0;if(n==='Phone')S.tab=3;if(n==='Autopilot')S.park=!S.park;if(n==='Volume')S.vol=(S.vol+1)%11}
+
+const cam=new T.PerspectiveCamera(65,1,.02,50);cam.rotation.order='YXZ';cam.position.copy(cabin.eye);
+let yaw,pitch,drag;const reset=()=>{yaw=-.1;pitch=-.2};reset();$('reset').onclick=reset;
+const el=ren.domElement,ray=new T.Raycaster();
+el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};
+el.onpointercancel=()=>drag=null;
+el.onpointermove=e=>{if(!drag||Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<8)return;yaw=T.MathUtils.clamp(drag[2]+(e.clientX-drag[0])*.004,-1.5,1.5);pitch=T.MathUtils.clamp(drag[3]+(e.clientY-drag[1])*.003,-.9,.45)};
+el.onpointerup=e=>{const d=drag;drag=null;if(!d||Math.hypot(e.clientX-d[0],e.clientY-d[1])>8)return;
+ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);
+const hit=ray.intersectObjects(tv?[W.root,tv.root]:[W.root],true)[0];if(!hit)return;
+let o=hit.object;while(o&&!o.userData.name)o=o.parent;
+if(o){const u=o.userData;u.press=1;if(u.roll)u.spin+=PI/5;control(u.name);W.show(u.name.split(' ')[0],'selected');$('msg').textContent=u.name;return}
+const p=tv&&ray.intersectObject(tv.panel)[0];if(!p)return;
+const x=p.uv.x*2048,y=(1-p.uv.y)*800,b=tv.hits().find(([a,b,w,h])=>x>=a&&x<=a+w&&y>=b&&y<=b+h);if(b)b[4]()};
+
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?90:65;cam.updateProjectionMatrix()}onresize=size;size();
+ren.shadowMap.autoUpdate=false;ren.shadowMap.needsUpdate=true;
+$('msg').textContent='Drag to look around. Tap the wheel or TV.';
+const clock=new T.Clock();let t=0,last=-1;
+ren.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);t+=dt;
+if(S.play)S.pos=(S.pos+dt)%187;if(!S.park)S.route=(S.route+dt*.015)%1;if(S.charge&&S.park)S.batt=Math.min(100,S.batt+dt*.1);
+for(const o of W.taps){const u=o.userData;u.press=Math.max(0,u.press-dt*5);if(u.paddle)o.position.z=-u.press*.008;else if(u.roll)u.roll.rotation.x=T.MathUtils.damp(u.roll.rotation.x,u.spin,12,dt);else o.position.z=u.z-u.press*.003}
+if(t-last>.05){last=t;cabin.drawAR(t);tv?.paint(t);D.screens.forEach(f=>f(S))} // redraw screens about 20 times a second
+cam.rotation.set(pitch,yaw,0);ren.render(scene,cam)});
+}catch(e){console.error(e);$('msg').textContent='Could not load: '+e.message}
+</script></body></html>
