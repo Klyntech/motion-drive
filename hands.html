@@ -7,61 +7,75 @@ div{position:fixed;left:8px;right:8px;bottom:12px;text-align:center}button{paddi
 <script type="module">
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 // hands: start
-// Right hand, metres. Wrist at origin, fingers +y, palm faces +z. curl: 0 open, 1 grip.
-function buildHand(T,{female=false,curl=.35,tone=0xc98e6d}={}){
-const s=female?.9:1,th=female?.84:1,caps=[[],[],[],[],[],[]],nails=[],tips=[];
-const cap=(g,a,b,ra,rb,flat=1)=>caps[g].push([...a,b[0]-a[0],b[1]-a[1],b[2]-a[2],ra,rb,flat]);
-const nail=(a,b,r,n)=>nails.push({a,b,r,n});
-// palm (group 0): wrist and forearm, metacarpals, thumb mound
-cap(0,[0,-.075*s,0],[0,.005,0],.029*th,.025*th,1.25);
-// x of knuckle, y of knuckle, bone lengths, radius, splay
-[[.028,.09,[.038,.025,.022],.0105,.09],[.009,.095,[.043,.029,.023],.0108,.02],[-.01,.091,[.04,.027,.023],.0102,-.05],[-.028,.081,[.032,.021,.021],.0092,-.13]].forEach(([x,y,len,r,splay],f)=>{
-let p=[x*s,y*s,0],ang=0;r*=th;cap(0,[x*.55*s,.008,0],p,.018*th,r*1.15,1.5);
-len.forEach((l,j)=>{ang+=curl*[1.1,1.35,.8][j]+.05;const d=[Math.sin(splay)*Math.cos(ang),Math.cos(splay)*Math.cos(ang),Math.sin(ang)];
-const q=p.map((v,i)=>v+d[i]*l*s),ra=r*(1-j*.1),rb=r*(.9-j*.1);cap(f+1,p,q,ra,rb);
-if(j===2){nail(p,q,rb,[0,Math.sin(ang),-Math.cos(ang)]);tips.push(q)}p=q})});
-const mix=(a,b)=>a.map((v,i)=>(v+(b[i]-v)*curl)*s);
-const t0=[.018*s,.016*s,.006],t1=mix([.047,.046,.012],[.043,.047,.024]),t2=mix([.064,.072,.016],[.038,.071,.046]),t3=mix([.074,.094,.018],[.022,.083,.058]);
-cap(0,t0,t1,.02*th,.0145*th,1.2);cap(5,t1,t2,.0135*th,.0115*th);cap(5,t2,t3,.0115*th,.0095*th);nail(t2,t3,.0095*th,[.8,0,-.6]);tips.push(t3);
-// signed distance: smooth blend within a finger, then each finger into the palm (so fingers never web)
+// Right hand in metres: wrist at origin, fingers +y, palm +z. curl 0 open, 1 grip.
+const CACHE=new Map();
+function shape(female,curl){
+const s=female?.93:1,w=female?.8:.96,caps=[[],[],[],[],[],[]],joints=[],nails=[];
+const cap=(g,a,b,ra,rb,fl=1)=>caps[g].push([...a,b[0]-a[0],b[1]-a[1],b[2]-a[2],ra,rb,fl]);
+const add=(a,d,l)=>a.map((v,i)=>v+d[i]*l),lerp=(a,b,t)=>a+(b-a)*t;
+// a bone with full joints and a slimmer shaft
+const bone=(g,a,b,ra,rb)=>{const m=a.map((v,i)=>lerp(v,b[i],.55)),rm=Math.min(ra,rb)*.89;cap(g,a,m,ra,rm);cap(g,m,b,rm,rb);return rm};
+cap(0,[0,-.08*s,-.001],[0,-.035*s,0],.029*w,.0215*w,1.3);cap(0,[0,-.035*s,0],[0,.012,0],.0215*w,.026*w,1.6);
+[[.0245,.091,[.043,.028,.022],.0098,.085],[.0075,.096,[.048,.031,.023],.01,.02],[-.01,.092,[.045,.029,.023],.0095,-.045],[-.026,.082,[.036,.023,.021],.0084,-.115]].forEach(([x,y,len,r,splay],f)=>{
+let p=[x*s,y*s,0],ang=0;r*=w;
+cap(0,[x*.45*s,.004,.001],p,.0145*w,r*1.12,1.7);cap(0,[x*.3*s,.012,-.009],[p[0],p[1]-.008,-.0045],.003,.0048*w);
+len.forEach((l,j)=>{ang+=curl*[1.05,1.35,.8][j]+[.04,.09,.06][j];const d=[Math.sin(splay)*Math.cos(ang),Math.cos(splay)*Math.cos(ang),Math.sin(ang)];
+const q=add(p,d,l*s),ra=r*[1.04,.93,.82][j],rb=r*[.92,.81,.66][j],rm=bone(f+1,p,q,ra,rb);
+joints.push([p,d,ra]);
+if(j===2){const out=[0,Math.sin(ang),-Math.cos(ang)];cap(f+1,add(add(p,d,l*s*.45),out,-.0012),add(q,out,-.0012),rm*.96,rb*.98);nails.push({p,d,out,len:l*s,ra,rm,rb})}p=q})});
+const mix=(a,b)=>a.map((v,i)=>lerp(v,b[i],curl)*s);
+const t0=[.015*s,.012*s,.005],t1=mix([.043,.044,.012],[.039,.046,.022]),t2=mix([.06,.072,.016],[.034,.071,.042]),t3=mix([.07,.096,.018],[.018,.084,.052]);
+cap(0,t0,t1,.0175*w,.0125*w,1.25);cap(0,[-.017*s,.012,.004],[-.028*s,.066*s,.002],.0125*w,.008*w,1.3);cap(0,t1,[.02*s,.07*s,-.001],.0075*w,.0055*w,2);
+bone(5,t1,t2,.0128*w,.0108*w);const tm=bone(5,t2,t3,.0112*w,.0082*w);
+{const v=t3.map((c,i)=>c-t2[i]),len=Math.hypot(...v),d=v.map(c=>c/len),o=[.75,0,-.66],k=o[0]*d[0]+o[1]*d[1]+o[2]*d[2],out=o.map((c,i)=>c-d[i]*k),m=Math.hypot(...out);
+joints.push([t2,d,.0112*w]);nails.push({p:t2,d,out:out.map(c=>c/m),len,ra:.0112*w,rm:tm,rb:.0082*w})}
 const smin=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*.25};
-const seg=(c,x,y,z)=>{const[ax,ay,az,bx,by,bz,ra,rb,fl]=c,px=x-ax,py=y-ay,pz=(z-az)*fl,cz=bz*fl;
-const h=Math.max(0,Math.min(1,(px*bx+py*by+pz*cz)/(bx*bx+by*by+cz*cz)));return(Math.hypot(px-bx*h,py-by*h,pz-cz*h)-ra-(rb-ra)*h)/(1+(fl-1)*.5)};
-const sdf=(x,y,z)=>{let palm=1;for(const c of caps[0])palm=smin(palm,seg(c,x,y,z),.014);let fin=1;
-for(let g=1;g<6;g++){let d=1;for(const c of caps[g])d=smin(d,seg(c,x,y,z),.004);fin=Math.min(fin,d)}return smin(palm,fin,.009)};
-// surface nets mesher
-const h=.0028,lo=[-.075,-.11,-.045],n=[60,112,54],[nx,ny]=n,F=new Float32Array(nx*ny*n[2]),V=new Int32Array(F.length).fill(-1),stride=[1,nx,nx*ny];
-for(let k=0,i=0;k<n[2];k++)for(let j=0;j<ny;j++)for(let l=0;l<nx;l++,i++)F[i]=sdf(lo[0]+l*h,lo[1]+j*h,lo[2]+k*h);
-const pos=[],nor=[],col=[],idx=[],base=new T.Color(tone),warm=base.clone().multiply(new T.Color(1,.72,.7)),c=new T.Color();
-for(let k=0;k<n[2]-1;k++)for(let j=0;j<ny-1;j++)for(let l=0;l<nx-1;l++){const i=l+j*nx+k*nx*ny,sum=[0,0,0];let count=0;
-for(let a=0;a<8;a++)for(let e=0;e<3;e++){if(a>>e&1)continue;const p=i+(a&1)+(a>>1&1)*nx+(a>>2)*nx*ny,q=p+stride[e];if(F[p]<0===F[q]<0)continue;
-const t=F[p]/(F[p]-F[q]);for(let m=0;m<3;m++)sum[m]+=(a>>m&1)+(m===e?t:0);count++}
-if(!count)continue;const v=[l,j,k].map((g,m)=>lo[m]+(g+sum[m]/count)*h),d=.001;V[i]=pos.length/3;pos.push(...v);
-const g=[0,1,2].map(m=>{const a=[...v],b=[...v];a[m]+=d;b[m]-=d;return sdf(...a)-sdf(...b)}),len=Math.hypot(...g)||1;nor.push(...g.map(x=>x/len));
-const flush=Math.max(0,...tips.map(t=>1-Math.hypot(v[0]-t[0],v[1]-t[1],v[2]-t[2])/.024));c.copy(base).lerp(warm,flush*.8);col.push(c.r,c.g,c.b)}
-const tri=(a,b,d)=>{const P=m=>new T.Vector3().fromArray(pos,m*3),f=P(b).sub(P(a)).cross(P(d).sub(P(a)));idx.push(a,...(f.dot(new T.Vector3().fromArray(nor,a*3))<0?[d,b]:[b,d]))};
-for(let k=1;k<n[2]-1;k++)for(let j=1;j<ny-1;j++)for(let l=1;l<nx-1;l++){const i=l+j*nx+k*nx*ny;for(let e=0;e<3;e++){if(F[i]<0===F[i+stride[e]]<0)continue;
-const u=stride[(e+1)%3],w=stride[(e+2)%3],q=[V[i],V[i-u],V[i-u-w],V[i-w]];if(q.includes(-1))continue;tri(q[0],q[1],q[2]);tri(q[0],q[2],q[3])}}
-const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('normal',new T.Float32BufferAttribute(nor,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3));geo.setIndex(idx);
-const hand=new T.Group(),skin=new T.MeshPhysicalMaterial({vertexColors:true,roughness:.55,sheen:.3,sheenColor:0xff9a80});hand.add(new T.Mesh(geo,skin));
-const polish=new T.MeshPhysicalMaterial({color:female?0xb8485a:0xd39a86,roughness:.2,clearcoat:1});
-for(const{a,b,r,n:out}of nails){const A=new T.Vector3(...a),y=new T.Vector3(...b).sub(A),len=y.length();y.normalize();
-const z=new T.Vector3(...out).projectOnPlane(y).normalize(),m=new T.Mesh(new T.SphereGeometry(1,20,14),polish);
-m.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(y.clone().cross(z),y,z));m.scale.set(r*.66,len*(female?.46:.34),r*.28);
-m.position.copy(A).addScaledVector(y,len*(female?.74:.66)).addScaledVector(z,r*.82);hand.add(m)}
-return hand}
+const seg=([ax,ay,az,bx,by,bz,ra,rb,fl],x,y,z)=>{const px=x-ax,py=y-ay,pz=(z-az)*fl,cz=bz*fl,h=Math.max(0,Math.min(1,(px*bx+py*by+pz*cz)/(bx*bx+by*by+cz*cz)));return(Math.hypot(px-bx*h,py-by*h,pz-cz*h)-ra-(rb-ra)*h)/(1+(fl-1)*.5)};
+const sdf=(x,y,z)=>{let palm=1,fin=1;for(const c of caps[0])palm=smin(palm,seg(c,x,y,z),.013);
+for(let g=1;g<6;g++){let d=1;for(const c of caps[g])d=smin(d,seg(c,x,y,z),.0035);fin=Math.min(fin,d)}return smin(palm,fin,.008)};
+// surface nets; only blocks near the skin are sampled finely
+const h=.003,lo=[-.07,-.119,-.045],[nx,ny,nz]=[58,111,46],F=new Float32Array(nx*ny*nz),V=new Int32Array(F.length).fill(-1),st=[1,nx,nx*ny],B=4;
+for(let K=0;K<nz;K+=B)for(let J=0;J<ny;J+=B)for(let I=0;I<nx;I+=B){const m=sdf(lo[0]+(I+1.5)*h,lo[1]+(J+1.5)*h,lo[2]+(K+1.5)*h),far=Math.abs(m)>h*B*1.6;
+for(let k=K;k<Math.min(K+B,nz);k++)for(let j=J;j<Math.min(J+B,ny);j++)for(let i=I;i<Math.min(I+B,nx);i++)F[i+j*nx+k*nx*ny]=far?m:sdf(lo[0]+i*h,lo[1]+j*h,lo[2]+k*h)}
+const pos=[],nor=[],col=[],idx=[];
+for(let k=0;k<nz-1;k++)for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){const o=i+j*nx+k*nx*ny,sum=[0,0,0];let n=0;
+for(let a=0;a<8;a++)for(let e=0;e<3;e++){if(a>>e&1)continue;const p=o+(a&1)+(a>>1&1)*nx+(a>>2)*nx*ny,q=p+st[e];if(F[p]<0===F[q]<0)continue;const t=F[p]/(F[p]-F[q]);for(let m=0;m<3;m++)sum[m]+=(a>>m&1)+(m===e?t:0);n++}
+if(!n)continue;const v=[i,j,k].map((g,m)=>lo[m]+(g+sum[m]/n)*h);V[o]=pos.length/3;pos.push(...v);
+const g=[0,1,2].map(m=>{const a=[...v],b=[...v];a[m]+=.001;b[m]-=.001;return sdf(...a)-sdf(...b)}),L=Math.hypot(...g)||1;nor.push(...g.map(c=>c/L));
+// colour: rosy tips and knuckles, fine creases at the joints
+let warm=0,dark=0;for(const[J,d,r]of joints){const u=[v[0]-J[0],v[1]-J[1],v[2]-J[2]],D=Math.hypot(...u);if(D>r*1.7)continue;const a=u[0]*d[0]+u[1]*d[1]+u[2]*d[2],front=g[2]/L>.3;
+warm=Math.max(warm,(1-D/(r*1.7))*(front?.3:.9));if(front)dark=Math.max(dark,1-Math.abs(a)/.0014,1-Math.abs(a-.0035)/.001)}
+for(const{p,d,len}of nails)warm=Math.max(warm,1-Math.hypot(...v.map((c,m)=>c-p[m]-d[m]*len))/.022);
+const sh=1-Math.max(0,dark)*.16;col.push(sh,sh*(1-warm*.17),sh*(1-warm*.17))}
+const tri=(a,b,c)=>{const u=[0,1,2].map(m=>pos[b*3+m]-pos[a*3+m]),v=[0,1,2].map(m=>pos[c*3+m]-pos[a*3+m]),f=(u[1]*v[2]-u[2]*v[1])*nor[a*3]+(u[2]*v[0]-u[0]*v[2])*nor[a*3+1]+(u[0]*v[1]-u[1]*v[0])*nor[a*3+2];idx.push(a,...(f<0?[c,b]:[b,c]))};
+for(let k=1;k<nz-1;k++)for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const o=i+j*nx+k*nx*ny;for(let e=0;e<3;e++){if(F[o]<0===F[o+st[e]]<0)continue;const u=st[(e+1)%3],v=st[(e+2)%3],q=[V[o],V[o-u],V[o-u-v],V[o-v]];if(q.includes(-1))continue;tri(q[0],q[1],q[2]);tri(q[0],q[2],q[3])}}
+// almond nails that wrap the fingertip
+const plates=nails.map(({p,d,out,len,ra,rm,rb})=>{const side=[d[1]*out[2]-d[2]*out[1],d[2]*out[0]-d[0]*out[2],d[0]*out[1]-d[1]*out[0]],P=[],I=[],from=len*.46,to=len+rb*(female?1.35:.75),N=12,M=8;
+for(let i=0;i<=N;i++){const u=i/N,t=lerp(from,to,u),x=t/len,R=(x<.55?lerp(ra,rm,x/.55):x<1?lerp(rm,rb,(x-.55)/.45):rb*Math.sqrt(Math.max(female?.55:.3,1-((t-len)/rb)**2)))+.00035;
+const half=.95*Math.sqrt(Math.max(.02,u<.25?1-((.25-u)/.25)**2*.5:u>.6?1-((u-.6)/.4)**2:1));
+for(let j=0;j<=M;j++){const a=(j/M*2-1)*half;for(let m=0;m<3;m++)P.push(p[m]+d[m]*t+side[m]*Math.sin(a)*R+out[m]*Math.cos(a)*R)}}
+for(let i=0;i<N;i++)for(let j=0;j<M;j++){const a=i*(M+1)+j,b=a+M+1;I.push(a,b,a+1,a+1,b,b+1)}return[P,I]});
+return{pos,nor,col,idx,plates}}
+function buildHand(T,{female=false,curl=.35,tone=0xc98e6d}={}){
+const key=female+':'+curl;
+if(!CACHE.has(key)){const d=shape(female,curl),attr=a=>new T.Float32BufferAttribute(a,3),geo=(p,i)=>{const g=new T.BufferGeometry();g.setAttribute('position',attr(p));g.setIndex(i);return g};
+const skin=geo(d.pos,d.idx);skin.setAttribute('normal',attr(d.nor));skin.setAttribute('color',attr(d.col));
+CACHE.set(key,{skin,plates:d.plates.map(([p,i])=>{const g=geo(p,i);g.computeVertexNormals();return g})})}
+const{skin,plates}=CACHE.get(key),hand=new T.Group();
+hand.add(new T.Mesh(skin,new T.MeshStandardMaterial({color:tone,vertexColors:true,roughness:.62})));
+const nail=new T.MeshStandardMaterial({color:female?0xc4707a:new T.Color(tone).lerp(new T.Color(0xffb4aa),.35),roughness:.18,side:T.DoubleSide});
+for(const g of plates)hand.add(new T.Mesh(g,nail));return hand}
 // hands: end
-const ren=new T.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.toneMapping=T.ACESFilmicToneMapping;document.body.prepend(ren.domElement);
-const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.04).texture;
-const sun=new T.DirectionalLight(0xfff0e0,1.5);sun.position.set(-1,1,1);scene.add(sun);
+const ren=new T.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));document.body.prepend(ren.domElement);
+const scene=new T.Scene();scene.add(new T.HemisphereLight(0xfff1ea,0x5c3f38,1.7));
+for(const[c,i,x,y,z]of[[0xfff2e4,1.8,-1,1,1],[0xbcd6ff,1.3,1,.3,-.6]]){const l=new T.DirectionalLight(c,i);l.position.set(x,y,z);scene.add(l)}
 const cam=new T.PerspectiveCamera(30,1,.01,10),orbit=new OrbitControls(cam,ren.domElement);orbit.enablePan=false;
-const tones=[0xc98e6d,0xe8b99a,0x8d5a3c,0x4a2c1d],all=new T.Group();scene.add(all);let curl=.35,n=0;
-function make(){for(const h of all.children)h.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});all.clear();
+const tones=[0xd9a183,0xefc4a8,0x9a6444,0x5a3626],all=new T.Group();scene.add(all);let curl=.35,n=0;
+const draw=()=>ren.render(scene,cam);orbit.addEventListener('change',draw); // draw only when something changes
+function make(){for(const h of all.children)h.traverse(o=>o.material?.dispose());all.clear();
 for(const female of[false,true]){const right=buildHand(T,{female,curl,tone:tones[n]}),left=right.clone();left.scale.x=-1;
-const y=female?-.2:.07;right.position.set(-.095,y,0);left.position.set(.095,y,0);all.add(right,left)}}
-document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{curl=+b.dataset.c;make()});document.getElementById("tone").onclick=()=>{n=(n+1)%tones.length;make()};
-function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();cam.position.set(0,0,Math.max(1,.75/cam.aspect))}onresize=size;size();make();
-ren.setAnimationLoop(()=>ren.render(scene,cam));
+const y=female?-.2:.07;right.position.set(-.095,y,0);left.position.set(.095,y,0);all.add(right,left)}draw()}
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{curl=+b.dataset.c;make()});document.getElementById('tone').onclick=()=>{n=(n+1)%tones.length;make()};
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();cam.position.set(0,0,Math.max(1,.75/cam.aspect));orbit.update();draw()}onresize=size;size();make();
 </script></body></html>
