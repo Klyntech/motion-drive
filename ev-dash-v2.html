@@ -1,0 +1,94 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Drive EV dash</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b0e14;font:13px system-ui;color:#e8eef5}canvas{display:block;touch-action:none}
+div{position:fixed;left:14px;right:14px;bottom:12px;text-align:center}input{width:100%}</style></head><body>
+<div><p id="msg">Loading dash…</p><input id="turn" type="range" min="-2" max="2" step=".01" value="0" aria-label="Turn wheel"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+// Wheel and screen come from ev-wheel.html and ev-hud.html, so edits there show up here.
+const get=async f=>{const r=await fetch(f,{cache:'no-cache'});if(!r.ok)throw Error(f+' '+r.status);return r.text()};
+function cut(s,a,b){const i=s.indexOf(a),j=s.indexOf(b);if(i<0||j<0)throw Error('missing: '+a);return s.slice(i,j)}
+try{
+const[w,h]=await Promise.all([get('ev-wheel.html'),get('ev-hud.html')]);
+const code=`
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+const PI=Math.PI,$=id=>document.getElementById(id),rnd=Math.random,V=(x,y,z=0)=>new T.Vector3(x,y,z);
+function buildWheel(scene){${cut(w,'function canvas(w,h){','let ac;function click')}
+return{root,taps,show,led}}
+function buildDisplay(scene){${cut(h,"const sc=document.createElement('canvas')",'const ray=new T.Raycaster()')}
+return{root,panel,roller,S,paint,hits:()=>hits}}
+
+const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.toneMapping=T.ACESFilmicToneMapping;ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.prepend(ren.domElement);
+const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.02).texture;
+const key=new T.DirectionalLight(0xffe6cc,2);key.position.set(-.5,1.2,.8);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-1,right:1.4,top:1,bottom:-1});key.shadow.bias=-.0003;key.shadow.normalBias=.003;
+scene.add(key,new T.HemisphereLight(0xbcd4ff,0x22201e,.5));
+const wheel=buildWheel(scene),disp=buildDisplay(scene),S=disp.S,led=wheel.led;
+const CX=.34;disp.root.scale.setScalar(.45);disp.root.position.set(CX,.17,-.21);
+
+const P=o=>new T.MeshPhysicalMaterial(o);
+function tex(W,H,f){const c=document.createElement('canvas');c.width=W;c.height=H;f(c.getContext('2d'));const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t}
+const oak=tex(1024,256,g=>{g.fillStyle='#8b6a49';g.fillRect(0,0,1024,256);for(let i=0;i<260;i++){g.strokeStyle=rnd()<.6?'rgba(55,35,18,.35)':'rgba(215,180,135,.3)';g.lineWidth=1+rnd()*3;const y=rnd()*256;g.beginPath();g.moveTo(0,y);g.bezierCurveTo(340,y+9,680,y-9,1024,y+3);g.stroke()}});
+oak.wrapS=oak.wrapT=T.RepeatWrapping;oak.repeat.set(3,2);
+const cloth=P({color:0x24272d,roughness:.85,sheen:.6,sheenColor:0x59606b}),leather=P({color:0xb8b2a8,roughness:.6}),black=P({color:0x050608,roughness:.08,clearcoat:1}),
+wood=P({map:oak,roughness:.55}),metal=P({color:0xaab1b9,metalness:1,roughness:.3});
+function put(geo,m,x=0,y=0,z=0){const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;scene.add(o);return o}
+const box=(W,H,D,r,m,x,y,z)=>put(new RoundedBoxGeometry(W,H,D,5,r),m,x,y,z);
+const curve=x=>.9*Math.max(0,Math.abs(x-CX)-.4)**2;
+// side profile [z,y] stretched across the cabin, ends wrapping toward the driver
+function sweep(pts,m,W=1.52){const s=new T.Shape();s.moveTo(...pts[0]);for(const p of pts.slice(1))s.lineTo(...p);
+const g=new T.ExtrudeGeometry(s,{depth:W,steps:60,bevelThickness:.006,bevelSize:.006,bevelSegments:4});g.rotateY(-PI/2);g.translate(CX+W/2,0,0);
+const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,p.getZ(i)+curve(p.getX(i)));put(g,m)}
+const line=(y,z,r)=>put(new T.TubeGeometry(new T.CatmullRomCurve3([...Array(21)].map((_,i)=>{const x=CX-.75+i*.075;return V(x,y,z+curve(x))})),120,r,8),led);
+
+sweep([[-.6,-.01],[-.3,.018],[-.2,.012],[-.195,-.004],[-.6,-.04]],cloth);
+sweep([[-.27,-.008],[-.245,-.008],[-.245,-.042],[-.27,-.042]],black);
+line(-.01,-.205,.0022);
+for(let i=0;i<3;i++)line(-.018-i*.009,-.238,.0012);
+sweep([[-.27,-.043],[-.197,-.046],[-.19,-.1],[-.27,-.105]],wood);
+line(-.108,-.2,.0016);
+sweep([[-.29,-.112],[-.2,-.114],[-.185,-.14],[-.215,-.2],[-.29,-.215]],leather);
+// column collar behind your wheel
+put(new T.CylinderGeometry(.03,.042,.1,32),black,0,-.006,-.17).rotation.x=PI/2;
+// floating console: phone pads, drive knob, cup holders, armrest
+box(.24,.035,.46,.017,black,CX,-.2,-.01);
+for(const s of[-1,1]){box(.09,.006,.13,.003,cloth,CX+s*.052,-.18,-.12);put(new T.TorusGeometry(.031,.004,12,48),metal,CX+s*.05,-.181,.04).rotation.x=PI/2}
+put(new T.CylinderGeometry(.026,.03,.022,48),metal,CX,-.171,.12);
+put(new T.TorusGeometry(.027,.0016,8,48),led,CX,-.159,.12).rotation.x=PI/2;
+box(.23,.05,.16,.022,leather,CX,-.185,.28);
+// door cards, pillars, roof edge
+for(const x of[CX-.82,CX+.82]){box(.05,.24,.8,.022,cloth,x,-.14,.12);box(.07,.03,.4,.012,leather,x,-.09,.2);
+const s=Math.sign(x-CX);put(new T.TubeGeometry(new T.CatmullRomCurve3([V(x,-.02,-.3),V(x-s*.09,.34,-.14),V(x-s*.22,.66,.12)]),40,.028,16),black)}
+put(new T.CylinderGeometry(.03,.03,1.2,16),black,CX,.66,.12).rotation.z=PI/2;
+// dusk road beyond the glass
+const road=tex(1024,512,g=>{const k=g.createLinearGradient(0,0,0,270);k.addColorStop(0,'#101b3a');k.addColorStop(.7,'#4d5a86');k.addColorStop(1,'#f0a574');g.fillStyle=k;g.fillRect(0,0,1024,270);
+g.fillStyle='#1b2230';g.beginPath();g.moveTo(0,270);for(let x=0;x<=1024;x+=64)g.lineTo(x,235+rnd()*30);g.lineTo(1024,270);g.fill();g.fillStyle='#151a18';g.fillRect(0,268,1024,244);
+g.fillStyle='#23262c';g.beginPath();g.moveTo(495,268);g.lineTo(530,268);g.lineTo(900,512);g.lineTo(124,512);g.fill();g.strokeStyle='#d9d6c8';g.lineWidth=5;g.setLineDash([26,22]);g.beginPath();g.moveTo(512,270);g.lineTo(512,512);g.stroke()});
+const out=new T.Mesh(new T.PlaneGeometry(9,4.5),new T.MeshBasicMaterial({map:road}));out.position.set(CX,.3,-2.5);scene.add(out);
+
+const cam=new T.PerspectiveCamera(45,1,.01,20),orbit=new OrbitControls(cam,ren.domElement);orbit.enablePan=false;orbit.enableDamping=true;
+Object.assign(orbit,{minAzimuthAngle:-.5,maxAzimuthAngle:.5,minPolarAngle:1.05,maxPolarAngle:1.65,minDistance:.6,maxDistance:2.4});
+function size(){const a=innerWidth/innerHeight;ren.setSize(innerWidth,innerHeight);cam.aspect=a;cam.updateProjectionMatrix();const x=a<1?.14:.3,d=T.MathUtils.clamp(.92/a,.95,2.1);orbit.target.set(x,.01,-.18);cam.position.set(x,.01+d*.28,-.18+d*.96)}onresize=size;size();
+
+function control(n){if(n==='Media'){if(S.tab===1)S.play=!S.play;S.tab=1}if(n==='Camera')S.tab=0;if(n==='Phone')S.tab=3;if(n==='Autopilot')S.park=!S.park;if(n==='Volume')S.vol=(S.vol+1)%11}
+const colours=[0x5ee6ff,0xff8a3c,0xb7a4ff,0x7dffb0];let c=0,down;const ray=new T.Raycaster(),el=ren.domElement;
+el.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+el.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>8)return;ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);
+const first=ray.intersectObjects([wheel.root,disp.root],true)[0];
+if(!first){c=(c+1)%4;led.color.set(colours[c]);return}
+let o=first.object;while(o&&!o.userData.name&&o!==wheel.root)o=o.parent;
+if(o&&o.userData.name){const u=o.userData;u.press=1;if(u.roll)u.spin+=PI/5;control(u.name);$('msg').textContent=u.name;wheel.show(u.name.split(' ')[0],'selected');return}
+if(ray.intersectObject(disp.roller,true).length){S.vol=(S.vol+1)%11;return}
+const p=ray.intersectObject(disp.panel)[0];if(!p)return;const x=p.uv.x*2048,y=(1-p.uv.y)*800,b=disp.hits().find(([a,b,w,d])=>x>=a&&x<=a+w&&y>=b&&y<=b+d);if(b)b[4]()});
+$('msg').textContent='Tap the wheel or screen, or the cabin for light colour';
+const clock=new T.Clock();let t=0;
+ren.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);t+=dt;wheel.root.rotation.z=-$('turn').value;
+for(const o of wheel.taps){const u=o.userData;u.press=Math.max(0,u.press-dt*5);if(u.paddle)o.position.z=-u.press*.008;else if(u.roll)u.roll.rotation.x=T.MathUtils.damp(u.roll.rotation.x,u.spin,12,dt);else o.position.z=u.z-u.press*.003}
+if(S.play)S.pos=(S.pos+dt)%187;if(!S.park)S.route=(S.route+dt*.015)%1;if(S.charge&&S.park)S.batt=Math.min(100,S.batt+dt*.1);
+disp.paint(t);orbit.update();ren.render(scene,cam)});
+`;
+await import(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+}catch(e){console.error(e);document.getElementById('msg').textContent='Could not load: '+e.message}
+</script></body></html>
