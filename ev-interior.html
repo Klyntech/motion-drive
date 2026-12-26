@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Drive EV interior</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(#3a414b,#090a0d);font:14px system-ui;color:#e8eef5}canvas{display:block;touch-action:none}
+div{position:fixed;left:14px;right:14px;bottom:12px;text-align:center}button{padding:10px 16px;border-radius:10px;border:0;background:#222a35;color:inherit;margin:0 4px}p{margin:6px}</style></head><body>
+<div><p>Driver's view · drag to look around · turn your phone sideways</p><button id="reset">Reset view</button><button id="fit">Show dash and wheel fit</button></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+const PI=Math.PI,CX=.36,$=id=>document.getElementById(id);
+const ren=new T.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.toneMapping=T.ACESFilmicToneMapping;ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.prepend(ren.domElement);
+const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.03).texture;
+const sun=new T.DirectionalLight(0xfff1e0,2.2);sun.position.set(-.8,2,-1.2);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-1.8,right:1.8,top:1.8,bottom:-1.8});sun.shadow.bias=-.0003;sun.shadow.normalBias=.008;
+scene.add(sun,new T.HemisphereLight(0xcfe4ff,0x2a2c30,.6));
+const P=o=>new T.MeshPhysicalMaterial(o);
+const dark=P({color:0x23262c,roughness:.6,sheen:.5,sheenColor:0x5a626e}),soft=P({color:0xbdb8ae,roughness:.55,sheen:.3}),gloss=P({color:0x050608,roughness:.08,clearcoat:1}),
+metal=P({color:0xaeb5bd,metalness:1,roughness:.3}),led=new T.MeshBasicMaterial({color:0x5ee6ff,toneMapped:false});
+const cabin=new T.Group();cabin.name='EV_Interior';scene.add(cabin);
+function put(geo,m,x=0,y=0,z=0,p=cabin){const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
+const box=(w,h,d,r,m,x,y,z,p)=>put(new RoundedBoxGeometry(w,h,d,6,r),m,x,y,z,p);
+const tube=(pts,r,m,p)=>put(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v))),80,r,16),m,0,0,0,p);
+
+// floor, firewall, pedals
+box(1.8,.06,1.9,.028,dark,CX,-.67,.2);box(1.7,.3,.08,.035,dark,CX,-.55,-.58);
+box(.07,.15,.025,.012,metal,.08,-.54,-.45).rotation.x=-.6;box(.11,.08,.025,.012,metal,-.08,-.51,-.45).rotation.x=-.6;
+// windscreen frame, roof rails, glass roof edge
+for(const s of[-1,1]){const x=d=>CX+s*d;
+tube([[x(.84),-.04,-.58],[x(.78),.3,-.42],[x(.66),.58,-.2]],.034,dark);
+tube([[x(.66),.58,-.2],[x(.64),.66,.25],[x(.68),.6,.9]],.03,dark);
+tube([[x(.8),-.01,-.52],[x(.74),.3,-.37],[x(.63),.55,-.18]],.004,metal);
+// door card: upper sill, sculpted insert, armrest, speaker, light line
+box(.09,.08,1.45,.038,dark,x(.85),-.04,.2);box(.06,.46,1.45,.028,dark,x(.87),-.32,.2);
+tube([[x(.83),-.1,-.45],[x(.8),-.17,.05],[x(.82),-.12,.85]],.045,soft);
+box(.12,.06,.5,.028,soft,x(.78),-.25,.28);box(.025,.014,.12,.006,metal,x(.79),-.14,-.05);
+tube([[x(.825),-.075,-.5],[x(.8),-.09,.2],[x(.82),-.07,.9]],.003,led);
+for(let r=.02;r<.09;r+=.017)put(new T.TorusGeometry(r,.003,8,48),metal,x(.835),-.42,-.3).rotation.y=PI/2;
+// side mirror
+box(.14,.085,.07,.034,gloss,x(.94),.04,-.45);box(.11,.062,.006,.003,metal,x(.94),.04,-.412)}
+tube([[CX-.66,.58,-.2],[CX,.605,-.23],[CX+.66,.58,-.2]],.032,dark);
+tube([[CX-.8,-.04,-.57],[CX,-.02,-.62],[CX+.8,-.04,-.57]],.022,gloss);
+// rear-view mirror
+box(.2,.062,.025,.012,gloss,CX,.49,-.2).rotation.y=-.2;box(.182,.048,.004,.002,metal,CX-.003,.49,-.185).rotation.y=-.2;box(.02,.09,.02,.009,gloss,CX,.55,-.22);
+
+// floating centre console: phone pads, drive dial, cups, armrest
+box(.25,.05,.72,.024,dark,CX,-.3,.1);box(.21,.012,.5,.005,gloss,CX,-.27,.02);
+box(.18,.22,.09,.04,dark,CX,-.45,-.2);
+for(const s of[-1,1]){box(.085,.008,.15,.003,dark,CX+s*.048,-.262,-.1);put(new T.TorusGeometry(.035,.005,12,48),metal,CX+s*.052,-.262,.09).rotation.x=PI/2;
+tube([[CX+s*.128,-.3,-.25],[CX+s*.132,-.3,.1],[CX+s*.128,-.3,.45]],.003,led)}
+put(new T.CylinderGeometry(.028,.032,.026,48),metal,CX,-.254,.2);put(new T.TorusGeometry(.03,.002,8,48),led,CX,-.24,.2).rotation.x=PI/2;
+box(.23,.07,.26,.033,soft,CX,-.24,.42);
+
+// sculpted seats with bolsters and ribs
+for(const x of[0,.72]){const g=new T.Group();g.position.set(x,-.46,.45);cabin.add(g);
+box(.46,.12,.5,.055,dark,0,0,0,g);for(let i=0;i<5;i++)box(.3,.06,.088,.028,soft,0,.052,-.19+i*.092,g);
+for(const s of[-1,1])box(.09,.11,.46,.042,dark,s*.2,.05,.01,g);
+const b=new T.Group();b.position.set(0,.04,.24);b.rotation.x=.18;g.add(b);
+box(.42,.64,.09,.043,dark,0,.33,.04,b);for(let i=0;i<7;i++)box(.27,.078,.07,.033,soft,0,.08+i*.08,-.01,b);
+for(const s of[-1,1]){box(.09,.52,.15,.043,dark,s*.19,.3,-.01,b);tube([[s*.145,.06,-.085],[s*.15,.34,-.095],[s*.13,.58,-.065]],.003,led,b)}
+box(.24,.15,.09,.043,soft,0,.73,.04,b)}
+
+// outlines only: where the dashboard and wheel will attach
+const guide=new T.Group();guide.visible=false;scene.add(guide);
+const wire=new T.LineBasicMaterial({color:0x5ee6ff});
+for(const[w,h,d,x,y,z]of[[1.52,.35,.4,.34,-.04,-.32],[.38,.23,.04,0,-.012,0]]){const l=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(w,h,d)),wire);l.position.set(x,y,z);guide.add(l)}
+$('fit').onclick=e=>{guide.visible=!guide.visible;e.target.textContent=(guide.visible?'Hide':'Show')+' dash and wheel fit'};
+
+// driver's eye
+const cam=new T.PerspectiveCamera(65,1,.02,50);cam.rotation.order='YXZ';cam.position.set(0,.34,.48);
+let yaw,pitch,drag;const reset=()=>{yaw=-.1;pitch=-.24};reset();$('reset').onclick=reset;
+const el=ren.domElement;el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};el.onpointerup=el.onpointercancel=()=>drag=null;
+el.onpointermove=e=>{if(!drag)return;yaw=T.MathUtils.clamp(drag[2]+(e.clientX-drag[0])*.004,-1.5,1.5);pitch=T.MathUtils.clamp(drag[3]+(e.clientY-drag[1])*.003,-.9,.45)};
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?90:65;cam.updateProjectionMatrix()}onresize=size;size();
+ren.setAnimationLoop(()=>{cam.rotation.set(pitch,yaw,0);ren.render(scene,cam)});
+</script></body></html>
