@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Drive cockpit</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#b7a890;font:13px Georgia,serif;-webkit-user-select:none;user-select:none}canvas{display:block;touch-action:none}
+div.bar{position:fixed;left:8px;right:8px;bottom:12px;display:flex;gap:6px}button{flex:1;padding:14px 0;border-radius:30px;border:1px solid #8a744f;background:#15100ccc;color:#ecdfc6;font:13px Georgia,serif;touch-action:none}p{position:fixed;top:4px;width:100%;text-align:center}
+#hud{position:fixed;top:12%;width:100%;text-align:center;color:#bdefff;text-shadow:0 0 12px #3cc8ff;font:200 56px system-ui;pointer-events:none}#hud small{display:block;font-size:13px}</style></head><body>
+<p id="msg">Turn your phone sideways · tap the wheel buttons</p>
+<div id="hud"><span id="spd">0</span><small>km/h · <span id="dir">straight ahead</span></small></div>
+<div class="bar"><button id="bL">◀</button><button id="bR">▶</button><button id="bBrake">Brake</button><button id="bTheme">Ambience</button><button id="bGas">Accelerate</button></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+// Builds this page from the parts in cluster.html and wheel.html, so edits to those show up here too.
+const get=async f=>{const r=await fetch(f,{cache:'no-cache'});if(!r.ok)throw Error(f+' '+r.status);return r.text()};
+function swap(s,a,b){if(!s.includes(a))throw Error('missing: '+a);return s.replace(a,()=>b)}
+try{
+const[c,w]=await Promise.all([get('cluster.html'),get('wheel.html')]);
+let code=c.split('<script type="module">')[1].split('</scr'+'ipt>')[0];
+const parts=w.slice(w.indexOf('/* textures and materials */'),w.indexOf('/* sound and tapping */'));
+code=swap(code,'let lx=-.18','let lx=0');
+code=swap(code,'dist=Math.max(14,25.5/cam.aspect);','dist=Math.max(22,37/cam.aspect);');
+code=swap(code,'cam.lookAt(0,cam.aspect<1?-.5:-.2,0)','cam.lookAt(0,-2.2,0)');
+code=swap(code,'comp.render()});','extra(dt);comp.render()});');
+code+=`
+function buildWheel(){${parts}
+root=new T.Group();taps=[];luxury();return{root,taps}}
+let ac;function tone(f,d,type='square',vol=.05){ac||=new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(vol,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
+const W=buildWheel();W.root.scale.setScalar(44);W.root.position.set(0,-4.6,5);scene.add(W.root);
+let left=false,right=false,steer=0,down;hold('bL',x=>left=x);hold('bR',x=>right=x);
+const ray=new T.Raycaster();
+el.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+el.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>10)return;
+ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);
+const hit=ray.intersectObject(W.root,true)[0];let o=hit&&hit.object;while(o&&!o.userData.fn)o=o.parent;if(!o)return;
+o.userData.press=1;tone(o.userData.tilt?180:1200,.05);navigator.vibrate?.(15);$('msg').textContent=o.userData.fn(o.userData)});
+function extra(dt){steer=T.MathUtils.damp(steer,(right?1:0)-(left?1:0),5,dt);W.root.rotation.z=-steer*1.6;
+for(const o of W.taps){const u=o.userData;u.press=Math.max(0,u.press-dt*5);if(u.tilt)o.position.z=-u.press*.01;else if(u.z!==undefined)o.position.z=u.z-u.press*.005;if(u.m)u.m.emissiveIntensity=u.press*1.2+(u.latch?.9:.08)}
+$('spd').textContent=Math.round(v);$('dir').textContent=steer<-.2?'turning left':steer>.2?'turning right':'straight ahead'}`;
+await import(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+}catch(e){console.error(e);document.getElementById('msg').textContent='Could not load: '+e.message}
+</script></body></html>
