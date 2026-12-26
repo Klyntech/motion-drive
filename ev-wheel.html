@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Drive EV wheel</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(#3a414b,#090a0d);font:14px system-ui;color:#e8eef5}canvas{display:block;touch-action:none}
+.bar{position:fixed;left:14px;right:14px;display:flex;gap:10px;align-items:center;justify-content:center}input{flex:1}button{padding:11px 16px;border-radius:10px;border:0;background:#222a35;color:inherit}</style></head><body>
+<div class="bar" style="bottom:66px" id="msg">Drag to orbit · pinch to zoom · tap a control</div>
+<div class="bar" style="bottom:14px">Turn<input id="turn" type="range" min="-2" max="2" step=".01" value="0"><button id="trim">Trim</button><button id="save">Save .glb</button></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+const PI=Math.PI,$=id=>document.getElementById(id),rnd=Math.random,V=(x,y,z=0)=>new T.Vector3(x,y,z);
+const ren=new T.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2.5));ren.toneMapping=T.ACESFilmicToneMapping;ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.prepend(ren.domElement);
+const scene=new T.Scene();scene.environment=new T.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.02).texture;
+const cam=new T.PerspectiveCamera(30,1,.01,20),orbit=new OrbitControls(cam,ren.domElement);orbit.enablePan=false;orbit.enableDamping=true;orbit.minDistance=.2;orbit.maxDistance=3;
+const key=new T.DirectionalLight(0xfff2e6,2.2);key.position.set(-.6,.9,1);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-.3,right:.3,top:.3,bottom:-.3,near:.1,far:3});key.shadow.bias=-.0002;key.shadow.normalBias=.002;
+const rimL=new T.DirectionalLight(0x8fc4ff,1.6);rimL.position.set(1,.3,-.6);scene.add(key,rimL);
+
+function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const t=new T.CanvasTexture(c);t.anisotropy=16;return[t,c.getContext('2d')]}
+function map(paint,rx,ry){const[t,g]=canvas(512,512);paint(g);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);return t}
+// pebbled hide and perforated hide height maps
+const pebble=g=>{g.fillStyle='#777';g.fillRect(0,0,512,512);for(let i=0;i<9000;i++){const x=rnd()*512,y=rnd()*512,r=2+rnd()*4,a=g.createRadialGradient(x,y,0,x,y,r);a.addColorStop(0,'#bbb');a.addColorStop(1,'#77777700');g.fillStyle=a;g.fillRect(x-r,y-r,r*2,r*2)}};
+const perf=g=>{pebble(g);g.fillStyle='#000';for(let x=0;x<16;x++)for(let y=0;y<16;y++){g.beginPath();g.arc(x*32+(y%2)*16+8,y*32+16,5,0,7);g.fill()}};
+const P=o=>new T.MeshPhysicalMaterial(o);
+const hide=(m,rx,ry)=>P({color:0x17191d,roughness:.52,bumpMap:map(m,rx,ry),bumpScale:1.4,sheen:.5,sheenRoughness:.5,sheenColor:0x555c66});
+const grip=hide(perf,5,2),skin=hide(pebble,4,2),pad=hide(pebble,3,3),gloss=P({color:0x050608,roughness:.06,clearcoat:1}),
+satin=P({color:0xaeb5bd,metalness:1,roughness:.34,anisotropy:.7}),chrome=P({color:0xe8ecf0,metalness:1,roughness:.08}),thread=P({color:0x9fb4c8,roughness:.5,sheen:1}),
+led=new T.MeshBasicMaterial({color:0x5ee6ff,toneMapped:false});
+
+const root=new T.Group();root.name='EV_Steering_Wheel';scene.add(root);const taps=[];
+function add(geo,m,x=0,y=0,z=0,p=root){const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
+const box=(w,h,d,r,m,x,y,z,p)=>add(new RoundedBoxGeometry(w,h,d,6,r),m,x,y,z,p);
+const disc=(r,h,m,x,y,z,p,n=64)=>{const o=add(new T.CylinderGeometry(r,r,h,n),m,x,y,z,p);o.rotation.x=PI/2;return o};
+
+// rim section: a tube whose thickness changes along its length, with stitched seam
+function rim(pts,radius,m){const c=new T.CatmullRomCurve3(pts.map(p=>V(...p))),N=160,R=40,geo=new T.TubeGeometry(c,N,1,R),a=geo.attributes.position,v=V();
+for(let i=0;i<=N;i++){const u=i/N,o=c.getPointAt(u),r=radius(u);for(let j=0;j<=R;j++){const k=i*(R+1)+j;v.fromBufferAttribute(a,k).sub(o).multiplyScalar(r).add(o);a.setXYZ(k,v.x,v.y,v.z)}}
+geo.computeVertexNormals();add(geo,m);
+const n=Math.floor(c.getLength()/.0055),s=new T.InstancedMesh(new T.CapsuleGeometry(.00045,.0034,3,6),thread,n*2),d=new T.Object3D();
+for(let i=0;i<n;i++){const u=(i+.5)/n,p=c.getPointAt(u),t=c.getTangentAt(u),r=radius(u),inward=V(-p.x,-p.y,0).projectOnPlane(t).normalize(),front=V(0,0,1),dir=inward.multiplyScalar(.6).addScaledVector(front,.8).normalize(),side=V().crossVectors(t,dir);
+for(const k of[0,1]){const sg=k?1:-1;d.position.copy(p).addScaledVector(dir,r+.0002).addScaledVector(side,sg*.0017);d.quaternion.setFromUnitVectors(V(0,1,0),t.clone().addScaledVector(side,sg*.9).normalize());d.updateMatrix();s.setMatrixAt(i*2+k,d.matrix)}}root.add(s)}
+const swell=u=>.0135+.0095*Math.sin(PI*u)**.7+.0022*Math.exp(-(((u-.24)/.06)**2));
+for(const s of[-1,1]){rim([[s*.095,.094],[s*.146,.083],[s*.172,.035],[s*.171,-.045],[s*.148,-.103],[s*.095,-.121]],swell,grip);
+for(const y of[.094,-.121]){const ring=add(new T.TorusGeometry(.0138,.0016,12,48),satin,s*.095,y,0);ring.rotation.y=PI/2}}
+rim([[-.095,.094],[0,.102],[.095,.094]],()=>.0135,skin);rim([[-.095,-.121],[0,-.127],[.095,-.121]],()=>.0135,skin);
+box(.022,.007,.004,.0018,led,0,.102,.013);
+
+// spokes and hub from bevelled outlines
+function plate(pts,depth,bev,m,z){const s=new T.Shape();s.moveTo(...pts[0]);for(const q of pts.slice(1))s.quadraticCurveTo(...q);return add(new T.ExtrudeGeometry(s,{depth,bevelThickness:bev,bevelSize:bev,bevelSegments:10,curveSegments:48}),m,0,0,z)}
+for(const s of[-1,1]){const X=x=>x*s;
+plate([[X(.05),.03],[X(.1),.018,X(.162),.028],[X(.172),0,X(.162),-.04],[X(.11),-.04,X(.055),-.055],[X(.045),-.01,X(.05),.03]],.008,.005,satin,-.014);
+plate([[X(.068),.027],[X(.11),.022,X(.142),.025],[X(.153),.02,X(.151),.005],[X(.148),-.026,X(.136),-.029],[X(.1),-.032,X(.072),-.04],[X(.062),-.01,X(.068),.027]],.006,.004,gloss,-.002)}
+plate([[-.066,.052],[0,.066,.066,.052],[.082,.045,.078,.02],[.066,-.05,.046,-.068],[0,-.08,-.046,-.068],[-.066,-.05,-.078,.02],[-.082,.045,-.066,.052]],.012,.011,pad,-.006);
+const seam=new T.CatmullRomCurve3([[-.062,.043],[0,.053],[.062,.043],[.06,-.02],[.04,-.06],[0,-.067],[-.04,-.06],[-.06,-.02]].map(p=>V(...p,.0175)),true);add(new T.TubeGeometry(seam,240,.0007,8,true),gloss);
+
+// hub screen
+const[scr,c]=canvas(512,256);scr.colorSpace=T.SRGBColorSpace;
+function show(a,b){c.fillStyle='#03060a';c.fillRect(0,0,512,256);c.textAlign='center';c.fillStyle='#f2f7fc';c.font='200 110px system-ui';c.fillText(a,256,140);c.fillStyle='#5ee6ff';c.font='36px system-ui';c.fillText(b,256,212);scr.needsUpdate=true}show('D','Motion Drive');
+box(.078,.043,.006,.0028,chrome,0,.012,.017);box(.0755,.0405,.006,.0025,gloss,0,.012,.0183);add(new T.PlaneGeometry(.07,.035),new T.MeshBasicMaterial({map:scr,toneMapped:false}),0,.012,.0217);
+for(const s of[-1,1])for(const y of[-.047,.035]){disc(.0028,.002,satin,s*.052,y,.0175);box(.0032,.0006,.0008,.0002,gloss,s*.052,y,.0187)}
+
+// backlit keys
+function key3(x,y,icon,name){const g=new T.Group();g.position.set(x,y,.011);root.add(g);
+add(new T.TorusGeometry(.0094,.0011,16,48),chrome,0,0,0,g);disc(.0087,.005,gloss,0,0,0,g);
+const[t,k]=canvas(128,128);t.colorSpace=T.SRGBColorSpace;k.fillStyle='#dff6ff';k.font='64px system-ui';k.textAlign='center';k.textBaseline='middle';k.fillText(icon,64,68);
+add(new T.PlaneGeometry(.014,.014),new T.MeshBasicMaterial({map:t,transparent:true,toneMapped:false}),0,0,.0028,g);
+g.userData={name,z:.011,press:0};taps.push(g)}
+key3(-.082,.011,'☎','Phone');key3(-.082,-.015,'♪','Media');key3(.082,.011,'◎','Camera');key3(.082,-.015,'A','Autopilot');
+// knurled scroll rollers
+for(const s of[-1,1]){const g=new T.Group();g.position.set(s*.116,-.003,.006);root.add(g);box(.017,.033,.006,.0028,satin,s*.116,-.003,.004);
+const roll=new T.Group();g.add(roll);const drum=add(new T.CylinderGeometry(.0105,.0105,.01,48),gloss,0,0,0,roll);drum.rotation.z=PI/2;
+for(let i=0;i<40;i++){const a=i/40*PI*2;box(.0102,.0009,.0009,.0002,satin,0,Math.sin(a)*.0107,Math.cos(a)*.0107,roll).rotation.x=-a}
+g.userData={name:s<0?'Volume':'Cruise speed',roll,spin:0,press:0};taps.push(g)}
+
+// paddles and column
+for(const s of[-1,1]){const g=new T.Group();root.add(g);const q=plate([[s*.07,.056],[s*.11,.068,s*.137,.047],[s*.142,.028,s*.126,.026],[s*.1,.043,s*.072,.038],[s*.066,.048,s*.07,.056]],.004,.0022,satin,-.042);g.add(q);g.userData={name:s<0?'Regen up':'Regen down',paddle:true,press:0};taps.push(g);
+box(.02,.012,.03,.004,gloss,s*.074,.046,-.027)}
+disc(.043,.022,gloss,0,-.006,-.022);disc(.034,.11,skin,0,-.006,-.085);for(const z of[-.038,-.05,-.13])add(new T.TorusGeometry(.0345,.0016,12,64),satin,0,-.006,z);
+
+let ac;function click(f){ac||=new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.06,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.05);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.05)}
+const ray=new T.Raycaster();let down;const el=ren.domElement;el.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+el.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>8)return;ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);
+let o=ray.intersectObject(root,true)[0]?.object;while(o&&!o.userData.name)o=o.parent;if(!o||o===root)return;const u=o.userData;u.press=1;if(u.roll)u.spin+=PI/5;click(u.paddle?220:1400);navigator.vibrate?.(12);$('msg').textContent=u.name;show(u.name.split(' ')[0],'selected')});
+const colors=[0x17191d,0xcfccc4,0x5a2f1d];let n=0;$('trim').onclick=()=>{n=(n+1)%3;pad.color.set(colors[n]);skin.color.set(colors[n])};
+$('save').onclick=()=>new GLTFExporter().parse(root,b=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b]));a.download='ev-wheel.glb';a.click()},console.error,{binary:true});
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.position.setLength(1).set(.12,.06,Math.max(.85,.75/cam.aspect));cam.updateProjectionMatrix()}onresize=size;size();
+const clock=new T.Clock();ren.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);root.rotation.z=-$('turn').value;
+for(const o of taps){const u=o.userData;u.press=Math.max(0,u.press-dt*5);if(u.paddle)o.position.z=-u.press*.008;else if(u.roll)u.roll.rotation.x=T.MathUtils.damp(u.roll.rotation.x,u.spin,12,dt);else o.position.z=u.z-u.press*.003}
+orbit.update();ren.render(scene,cam)});
+</script></body></html>
